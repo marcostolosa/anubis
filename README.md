@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="128" alt="4NUB15">
+<img src="docs/4NUB15%20Emblem.png" width="128" alt="Emblema do 4NUB15">
 
 # 4NUB15
 
