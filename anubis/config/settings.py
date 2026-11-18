@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     runs_dir: Path = Field(Path("anubis_runs"), description="Diretório de saída dos runs.")
     database_url: str = Field("postgresql://anubis:anubis@localhost:5432/anubis", description="PostgreSQL.")
     require_authorization: bool = Field(True, description="Exigir escopo/RoE antes de qualquer scan.")
+    enable_proxy: bool = Field(False, description="Subir o proxy gravador de evidência (fase 5).")
 
     llm: LLMSettings = Field(default_factory=LLMSettings)
     sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
