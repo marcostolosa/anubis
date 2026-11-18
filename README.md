@@ -2,8 +2,6 @@
 
 <img src="docs/4NUB15%20Emblem.png" width="220" alt="Emblema e logotipo do 4NUB15">
 
-# 4NUB15
-
 **Orquestrador de agentes de offensive security para pentest, red team e bug bounty.**
 
 `Apache-2.0` · `Python 3.12+` · uso autorizado apenas
