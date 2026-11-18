@@ -56,6 +56,13 @@ class Settings(BaseSettings):
         True, description="Exigir escopo/RoE antes de qualquer scan."
     )
     enable_proxy: bool = Field(False, description="Subir o proxy gravador de evidência (fase 5).")
+    multi_agent: bool = Field(
+        False,
+        description="Ligar o Graph of Agents (planner + workers). Auto no modo deep.",
+    )
+    agent_workers: int = Field(
+        4, description="Máximo de agentes especializados em paralelo (Graph of Agents)."
+    )
 
     llm: LLMSettings = Field(default_factory=LLMSettings)
     sandbox: SandboxSettings = Field(default_factory=SandboxSettings)

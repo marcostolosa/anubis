@@ -14,12 +14,18 @@ class Role(StrEnum):
     RETESTER = "retester"          # revalida: reproducible / fixed / cannot-confirm
 
 
-#: Tools liberadas por papel (nomes conforme anubis.tools). Ajustar na fase 2.
+#: Tools liberadas por papel (nomes conforme anubis.tools.builtin).
+#:
+#: Fase 2: cada agente recebe so as tools do seu papel + as de grafo. O planner
+#: coordena via ``agents_graph``; os workers escrevem no dual-graph via
+#: ``graph_tools`` e encerram com ``agent_finish``. Tools de fases futuras
+#: (agent_browser, proxy, python_runtime, finding_recorder, reporting, todo) serao
+#: adicionadas aqui quando existirem no catalogo.
 ROLE_TOOLS: dict[Role, tuple[str, ...]] = {
-    Role.ORCHESTRATOR: ("agents_graph", "graph_tools", "todo", "thinking", "finish"),
-    Role.RECON: ("shell", "agent_browser", "web_search", "graph_tools", "notes"),
-    Role.EXPLOIT: ("shell", "proxy", "python_runtime", "agent_browser", "finding_recorder"),
-    Role.POST_EXPLOIT: ("shell", "python_runtime", "finding_recorder"),
-    Role.REPORTER: ("reporting", "graph_tools"),
-    Role.RETESTER: ("shell", "proxy", "finding_recorder"),
+    Role.ORCHESTRATOR: ("thinking", "notes", "agents_graph", "graph_tools", "finish"),
+    Role.RECON: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
+    Role.EXPLOIT: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
+    Role.POST_EXPLOIT: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
+    Role.REPORTER: ("thinking", "graph_tools", "finish"),
+    Role.RETESTER: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
 }

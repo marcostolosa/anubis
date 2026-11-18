@@ -14,19 +14,30 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from anubis.core.orchestration import AgentRuntime
     from anubis.graph.models import Finding
+    from anubis.graph.store import GraphStore
     from anubis.proxy.recorder import Recorder
     from anubis.sandbox.docker import Sandbox
 
 
 @dataclass
 class ToolContext:
-    """Estado da tarefa visível para as tools durante um scan."""
+    """Estado da tarefa visível para as tools durante um scan.
+
+    Na fase 2 o contexto carrega tambem o ``store`` (dual-graph compartilhado) e o
+    ``runtime`` (Graph of Agents), alem do ``agent_name`` do agente que esta
+    executando - cada worker instala um ``ToolContext`` proprio no seu thread, mas
+    compartilha ``findings``/``notes``/``store`` com o contexto raiz.
+    """
 
     sandbox: Sandbox | None = None
     recorder: Recorder | None = None
     findings: list[Finding] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    store: GraphStore | None = None
+    runtime: AgentRuntime | None = None
+    agent_name: str = "orchestrator"
 
     def add_finding(self, finding: Finding) -> None:
         self.findings.append(finding)
