@@ -1,24 +1,157 @@
 """Factory de agentes (camada ②) — Graph of Agents.
 
 Monta cada agente com seu system prompt (anubis/agents/prompts) e o subconjunto
-de tools do seu papel (anubis.agents.roles.ROLE_TOOLS), ligado ao LLMGateway.
+de tools do seu papel, ligado ao :class:`~anubis.llm.gateway.LLMGateway`.
 
-Skeleton: a construção real usa o openai-agents SDK na fase 2.
+Na **fase 1** rodamos um único agente (``orchestrator`` agindo sozinho) com um
+loop agêntico nativo dirigido pelo gateway (ver ``anubis.core.runner``) — assim os
+budgets e o failover do pool ficam centralizados no gateway. O ``build_agent``
+produz a representação canônica do agente (prompt + tools resolvidas + schemas de
+tool-call). A construção de um ``Agent`` do **openai-agents SDK** (para o paralelismo
+do Graph of Agents na fase 2) é oferecida por :func:`build_openai_agent`, com import
+preguiçoso para não acoplar a fase 1 ao SDK.
 """
 
 from __future__ import annotations
 
-from anubis.agents.roles import ROLE_TOOLS, Role
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+import anubis.tools.builtin  # noqa: F401 — registra as tools builtin no catálogo
+from anubis.agents.roles import Role
 from anubis.llm.gateway import LLMGateway
+from anubis.tools.base import Tool, get_tool
+
+_PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+#: Tools do agente único da fase 1 (orchestrator agindo sozinho).
+PHASE1_TOOLS: tuple[str, ...] = ("thinking", "notes", "shell", "finish")
+
+#: Descrição curta de cada papel (injetada no system prompt).
+ROLE_DESCRIPTIONS: dict[Role, str] = {
+    Role.ORCHESTRATOR: (
+        "Planeja e executa a varredura sozinho nesta fase: raciocina, roda comandos "
+        "no sandbox, anota fatos e encerra provando os findings encontrados."
+    ),
+    Role.RECON: "Enumera a superfície de ataque (hosts, serviços, endpoints, params).",
+    Role.EXPLOIT: "Valida e explora vulnerabilidades com PoC e evidência.",
+    Role.POST_EXPLOIT: "Pós-exploração dentro do escopo autorizado.",
+    Role.REPORTER: "Consolida findings em relatório com CVSS/OWASP.",
+    Role.RETESTER: "Revalida findings (reproducible / fixed / cannot-confirm).",
+}
+
+#: Schemas de tool-call (estilo OpenAI) das tools da fase 1.
+_TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
+    "thinking": {
+        "type": "object",
+        "properties": {"thought": {"type": "string", "description": "O passo de raciocínio."}},
+        "required": ["thought"],
+    },
+    "notes": {
+        "type": "object",
+        "properties": {"note": {"type": "string", "description": "Fato/observação a registrar."}},
+        "required": ["note"],
+    },
+    "shell": {
+        "type": "object",
+        "properties": {
+            "command": {"type": "string", "description": "Comando a rodar no sandbox Kali."},
+            "timeout": {"type": "integer", "description": "Timeout em segundos.", "default": 120},
+        },
+        "required": ["command"],
+    },
+    "finish": {
+        "type": "object",
+        "properties": {
+            "summary": {"type": "string", "description": "Resumo do resultado da tarefa."},
+            "findings": {
+                "type": "array",
+                "description": "Findings provados (title, severity, cvss, owasp, description).",
+                "items": {"type": "object"},
+            },
+        },
+        "required": ["summary"],
+    },
+}
 
 
-def build_agent(role: Role, gateway: LLMGateway):  # -> Agent (openai-agents)
-    """Constrói um agente para o papel dado.
+@dataclass
+class Agent:
+    """Representação canônica de um agente do ANUBIS (fase 1)."""
 
-    TODO(fase 2):
-      - renderizar o system prompt (Jinja) com escopo + papel
-      - resolver ROLE_TOOLS[role] em callables registrados (anubis.tools)
-      - instanciar o Agent do openai-agents com o gateway como backend
+    name: str
+    role: Role
+    instructions: str
+    tools: dict[str, Tool]
+    gateway: LLMGateway
+    tool_schemas: list[dict[str, Any]] = field(default_factory=list)
+
+    def openai_tools(self) -> list[dict[str, Any]]:
+        """Tool-schemas no formato esperado por ``litellm.completion(tools=...)``."""
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": schema["name"],
+                    "description": self.tools[schema["name"]].description,
+                    "parameters": schema["parameters"],
+                },
+            }
+            for schema in self.tool_schemas
+        ]
+
+
+def _render_system_prompt(role: Role, scope_text: str, tool_names: list[str]) -> str:
+    env = Environment(
+        loader=FileSystemLoader(str(_PROMPTS_DIR)),
+        autoescape=select_autoescape(enabled_extensions=()),
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+    template = env.get_template("system_prompt.jinja")
+    return template.render(
+        role=role.value,
+        scope=scope_text,
+        role_description=ROLE_DESCRIPTIONS.get(role, role.value),
+        tools=tool_names,
+    )
+
+
+def build_agent(
+    role: Role,
+    gateway: LLMGateway,
+    scope_text: str = "(escopo não informado)",
+    tool_names: tuple[str, ...] = PHASE1_TOOLS,
+) -> Agent:
+    """Constrói o agente da fase 1 para o papel dado.
+
+    - renderiza o system prompt (Jinja) com papel + escopo + tools;
+    - resolve ``tool_names`` em callables registrados (anubis.tools);
+    - liga o gateway como backend de LLM.
     """
-    _tools = ROLE_TOOLS[role]
-    raise NotImplementedError(f"build_agent({role}) — skeleton (fase 2).")
+    tools = {name: get_tool(name) for name in tool_names}
+    instructions = _render_system_prompt(role, scope_text, list(tool_names))
+    return Agent(
+        name=role.value,
+        role=role,
+        instructions=instructions,
+        tools=tools,
+        gateway=gateway,
+        tool_schemas=[{"name": name, "parameters": _TOOL_SCHEMAS[name]} for name in tool_names],
+    )
+
+
+def build_openai_agent(agent: Agent) -> Any:  # pragma: no cover - usado na fase 2
+    """Converte o :class:`Agent` num ``Agent`` do openai-agents SDK (fase 2).
+
+    Import preguiçoso: só acopla o SDK quando o Graph of Agents for ligado. Usa o
+    ``LitellmModel`` para respeitar a escolha de provedor/modelo do gateway.
+    """
+    from agents import Agent as OpenAIAgent
+    from agents.extensions.models.litellm_model import LitellmModel
+
+    model = LitellmModel(model=agent.gateway.settings.model)
+    return OpenAIAgent(name=agent.name, instructions=agent.instructions, model=model)
