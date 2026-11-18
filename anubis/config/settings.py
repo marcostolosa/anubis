@@ -71,6 +71,13 @@ class Settings(BaseSettings):
     require_authorization: bool = Field(
         True, description="Exigir escopo/RoE antes de qualquer scan."
     )
+    target_gate: bool = Field(
+        True,
+        description=(
+            "Barrar comando de shell cujo destino esteja fora do escopo/RoE "
+            "(anubis.guard.target_gate). Desligue apenas em lab isolado."
+        ),
+    )
     enable_proxy: bool = Field(False, description="Subir o proxy gravador de evidência (fase 5).")
     multi_agent: bool = Field(
         False,

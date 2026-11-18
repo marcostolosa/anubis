@@ -109,6 +109,8 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
             max_commands=settings.guard.max_commands,
         ),
         budget=ScanBudget(command_budget=settings.guard.command_budget),
+        scope=scope,
+        target_gate=settings.target_gate,
     )
     token = set_context(ctx)
     turns = 0

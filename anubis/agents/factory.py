@@ -26,6 +26,7 @@ from anubis.llm.gateway import LLMGateway
 from anubis.tools.base import Tool, get_tool
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts"
+_ROLES_DIR = _PROMPTS_DIR / "roles"
 
 #: Tools do agente único da fase 1 (orchestrator agindo sozinho).
 PHASE1_TOOLS: tuple[str, ...] = ("thinking", "notes", "shell", "finish")
@@ -207,20 +208,43 @@ class Agent:
         ]
 
 
-def _render_system_prompt(role: Role, scope_text: str, tool_names: list[str]) -> str:
+def _render_role_prompt(env: Environment, role: Role, context: dict[str, Any]) -> str:
+    """Renderiza ``prompts/roles/<role>.jinja`` se existir.
+
+    O fragmento de papel é opcional: sem arquivo, o agente usa apenas a
+    descrição curta de :data:`ROLE_DESCRIPTIONS`. Quando existe, ele é o
+    playbook do papel (ex.: ``orchestrator`` não toca o alvo, só despacha).
+    """
+    template_path = _ROLES_DIR / f"{role.value}.jinja"
+    if not template_path.is_file():
+        return ""
+    return env.get_template(f"roles/{role.value}.jinja").render(**context).strip()
+
+
+def _render_system_prompt(
+    role: Role,
+    scope_text: str,
+    tool_names: list[str],
+    authorized_targets: list[dict[str, Any]] | None = None,
+    mcp_connections: list[str] | None = None,
+) -> str:
     env = Environment(
         loader=FileSystemLoader(str(_PROMPTS_DIR)),
         autoescape=select_autoescape(enabled_extensions=()),
         trim_blocks=True,
         lstrip_blocks=True,
     )
+    context: dict[str, Any] = {
+        "role": role.value,
+        "scope": scope_text,
+        "role_description": ROLE_DESCRIPTIONS.get(role, role.value),
+        "tools": tool_names,
+        "authorized_targets": authorized_targets or [],
+        "mcp_connections": mcp_connections or [],
+    }
+    context["role_prompt"] = _render_role_prompt(env, role, context)
     template = env.get_template("system_prompt.jinja")
-    return template.render(
-        role=role.value,
-        scope=scope_text,
-        role_description=ROLE_DESCRIPTIONS.get(role, role.value),
-        tools=tool_names,
-    )
+    return template.render(**context)
 
 
 def build_agent(
