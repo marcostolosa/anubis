@@ -8,7 +8,7 @@ Findings ligam-se a evidência capturada pelo proxy (anubis.proxy).
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
@@ -17,7 +17,7 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-class AssetKind(str, Enum):
+class AssetKind(StrEnum):
     HOST = "host"
     SERVICE = "service"
     ENDPOINT = "endpoint"
@@ -37,7 +37,7 @@ class Asset(BaseModel):
     created_at: datetime = Field(default_factory=_now)
 
 
-class Severity(str, Enum):
+class Severity(StrEnum):
     INFO = "info"
     LOW = "low"
     MEDIUM = "medium"
@@ -45,7 +45,7 @@ class Severity(str, Enum):
     CRITICAL = "critical"
 
 
-class VerificationStatus(str, Enum):
+class VerificationStatus(StrEnum):
     UNVERIFIED = "unverified"
     VERIFIED = "verified"          # só com evidência vinculada + PoC
     REPRODUCIBLE = "reproducible"  # retester confirmou

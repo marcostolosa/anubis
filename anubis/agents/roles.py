@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 
 
-class Role(str, Enum):
+class Role(StrEnum):
     ORCHESTRATOR = "orchestrator"  # planner: decompõe goal em intents
     RECON = "recon"                # enumeração de superfície
     EXPLOIT = "exploit"            # valida e explora com PoC

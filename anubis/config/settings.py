@@ -17,10 +17,19 @@ class LLMSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="ANUBIS_LLM_")
 
-    model: str = Field("anthropic/claude-opus-4-5", description="Modelo primário (sintaxe LiteLLM provider/model).")
-    fallback_models: list[str] = Field(default_factory=list, description="Modelos de fallback em ordem.")
-    api_base: str | None = Field(None, description="Base URL para provedor local/compatível (Ollama, LM Studio).")
-    token_budget: int = Field(2_000_000, description="Teto de tokens por scan (budget - ver anubis.guard).")
+    model: str = Field(
+        "anthropic/claude-opus-4-5",
+        description="Modelo primário (sintaxe LiteLLM provider/model).",
+    )
+    fallback_models: list[str] = Field(
+        default_factory=list, description="Modelos de fallback em ordem."
+    )
+    api_base: str | None = Field(
+        None, description="Base URL para provedor local/compatível (Ollama, LM Studio)."
+    )
+    token_budget: int = Field(
+        2_000_000, description="Teto de tokens por scan (budget - ver anubis.guard)."
+    )
     turn_budget: int = Field(200, description="Teto de turnos por tarefa.")
 
 
@@ -40,8 +49,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="ANUBIS_", env_nested_delimiter="__")
 
     runs_dir: Path = Field(Path("anubis_runs"), description="Diretório de saída dos runs.")
-    database_url: str = Field("postgresql://anubis:anubis@localhost:5432/anubis", description="PostgreSQL.")
-    require_authorization: bool = Field(True, description="Exigir escopo/RoE antes de qualquer scan.")
+    database_url: str = Field(
+        "postgresql://anubis:anubis@localhost:5432/anubis", description="PostgreSQL."
+    )
+    require_authorization: bool = Field(
+        True, description="Exigir escopo/RoE antes de qualquer scan."
+    )
     enable_proxy: bool = Field(False, description="Subir o proxy gravador de evidência (fase 5).")
 
     llm: LLMSettings = Field(default_factory=LLMSettings)
