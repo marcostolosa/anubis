@@ -40,6 +40,13 @@ from anubis.tools.context import ToolContext, reset_context, set_context
 #: Tools cuja chamada encerra o loop do agente.
 TERMINAL_TOOLS: frozenset[str] = frozenset({"finish", "agent_finish"})
 
+#: Tools cuja saida traz dado do alvo/externo e precisa do boundary de nao-confiavel
+#: (anti prompt-injection). As demais (thinking, notes, load_skill, graph_tools,
+#: agents_graph, finish) sao first-party: envolve-las levaria o agente a descartar
+#: ate o proprio playbook carregado por load_skill. Tools externas futuras
+#: (agent_browser, proxy, web_search) entram aqui.
+UNTRUSTED_OUTPUT_TOOLS: frozenset[str] = frozenset({"shell"})
+
 
 # ---------------------------------------------------------------------------
 # Loop agentico generalizado (planner e workers usam o mesmo).
@@ -85,12 +92,13 @@ def run_agent_loop(
         finished = False
         for call in resp.tool_calls:
             output = _execute_tool(agent, call)
+            content = wrap_untrusted(output) if call.name in UNTRUSTED_OUTPUT_TOOLS else output
             messages.append(
                 {
                     "role": "tool",
                     "tool_call_id": call.id,
                     "name": call.name,
-                    "content": wrap_untrusted(output),
+                    "content": content,
                 }
             )
             if call.name in TERMINAL_TOOLS:

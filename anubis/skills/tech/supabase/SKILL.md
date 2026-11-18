@@ -53,12 +53,12 @@ Teste de segurança para aplicações Supabase. Foco em Row Level Security (RLS)
 - Functions: `https://<ref>.functions.supabase.co/`
 
 **Headers**
-- `apikey: <publishable-or-secret-key>` — identifica o componente da aplicação; chaves JWT legadas `anon` / `service_role` ainda podem coexistir
-- `Authorization: Bearer <JWT>` — vincula o contexto do usuário
+- `apikey: <publishable-or-secret-key>` - identifica o componente da aplicação; chaves JWT legadas `anon` / `service_role` ainda podem coexistir
+- `Authorization: Bearer <JWT>` - vincula o contexto do usuário
 
 **Roles**
-- `anon`, `authenticated` — roles padrão
-- `service_role` — ignora RLS, nunca pode ser exposta ao cliente
+- `anon`, `authenticated` - roles padrão
+- `service_role` - ignora RLS, nunca pode ser exposta ao cliente
 
 **Princípio-chave**
 `auth.uid()` devolve o UUID do usuário atual a partir do JWT. Políticas nunca devem confiar em IDs fornecidos pelo cliente em vez do contexto do servidor.
@@ -128,13 +128,13 @@ POST /rest/v1/<table> with foreign owner_id
 
 **Filtros**
 - `eq`, `neq`, `lt`, `gt`, `ilike`, `or`, `is`, `in`
-- Embeds de relação: `select=*,profile(*)` — explora overfetch se os resolvers pulam checagem por linha
+- Embeds de relação: `select=*,profile(*)` - explora overfetch se os resolvers pulam checagem por linha
 - Vazamento por busca: filtros `LIKE`/`ILIKE` generosos combinados com RLS ausente → divulgação em massa via queries com wildcard
 
 **Headers**
-- `Prefer: return=representation` — ecoa escritas
-- `Prefer: count=exact` — exposição por contagem
-- `Accept-Profile`/`Content-Profile` — seleciona o schema
+- `Prefer: return=representation` - ecoa escritas
+- `Prefer: count=exact` - exposição por contagem
+- `Accept-Profile`/`Content-Profile` - seleciona o schema
 
 **Padrões de IDOR**
 ```

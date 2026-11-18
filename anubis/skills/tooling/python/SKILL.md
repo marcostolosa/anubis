@@ -34,7 +34,7 @@ O parâmetro `shell` do `exec_command` serve para trocar de shell POSIX
 (`bash`/`zsh`/`sh`), não para escolher interpretador. Coloque a invocação do
 interpretador no `cmd`: `cmd="python3 -c '...'"`, não
 `shell=python3, cmd="..."`. O atalho `shell=<interpreter>` quebra de formas
-sutis — `python3` só funciona com `login=False` (porque o SDK adiciona
+sutis - `python3` só funciona com `login=False` (porque o SDK adiciona
 `-l`/`-i`), e outros interpretadores (`node`, `ruby`, `perl`) usam `-e` e não
 `-c`, então falham mesmo com `login=False`.
 
@@ -114,7 +114,7 @@ Para trabalho iterativo de exploit, coloque o código em um arquivo:
 
 O Python do sandbox vive em `/app/.venv`, que é o virtualenv ativo
 (`python3` / `pip` já resolvem para ele). As bibliotecas comuns abaixo estão
-**pré-instaladas** — importe direto, sem etapa de instalação:
+**pré-instaladas** - importe direto, sem etapa de instalação:
 `requests`, `httpx`, `beautifulsoup4` (`bs4`), `lxml`, `pyjwt` (`jwt`),
 `cryptography`.
 

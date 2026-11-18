@@ -56,7 +56,7 @@ Más configurações no GCP expõem dados de projeto, chaves de service account 
 
 **Enumeração não autenticada**
 
-Evite `gsutil` para checagens anônimas — ele pode usar credenciais ambiente do `gcloud` ou application-default e produzir falsos achados de bucket público. Remova `GOOGLE_APPLICATION_CREDENTIALS` e use HTTP não autenticado.
+Evite `gsutil` para checagens anônimas - ele pode usar credenciais ambiente do `gcloud` ou application-default e produzir falsos achados de bucket público. Remova `GOOGLE_APPLICATION_CREDENTIALS` e use HTTP não autenticado.
 
 ```
 # Existência de bucket GCS (403 = existe mas é privado, 404 = não encontrado/região errada)
@@ -170,12 +170,12 @@ curl -H "Metadata-Flavor: Google" \
 
 ### Metodologia de teste
 
-1. **Descobrir credenciais** — Chaves em código, metadata, SSRF, buckets públicos
-2. **Identificar o principal** — `gcloud auth list`, IAM efetivo do projeto
-3. **Enumerar storage** — Buckets públicos/listáveis, nomes de objeto sensíveis
-4. **Caminhos de escalação** — Mapear `actAs`, criação de chave, permissões de deploy de function
-5. **Metadata** — De qualquer shell em workload GCP, buscar token de SA e escopos
-6. **Camada GKE** — Pivô do IAM GCP para o cluster (combine com a skill `kubernetes`)
+1. **Descobrir credenciais** - Chaves em código, metadata, SSRF, buckets públicos
+2. **Identificar o principal** - `gcloud auth list`, IAM efetivo do projeto
+3. **Enumerar storage** - Buckets públicos/listáveis, nomes de objeto sensíveis
+4. **Caminhos de escalação** - Mapear `actAs`, criação de chave, permissões de deploy de function
+5. **Metadata** - De qualquer shell em workload GCP, buscar token de SA e escopos
+6. **Camada GKE** - Pivô do IAM GCP para o cluster (combine com a skill `kubernetes`)
 
 ### Validação
 
@@ -201,15 +201,15 @@ curl -H "Metadata-Flavor: Google" \
 
 ### Dicas práticas
 
-1. Cheque sempre os dois: `gsutil iam get` e `curl` anônimo — as camadas IAM e ACL diferem
+1. Cheque sempre os dois: `gsutil iam get` e `curl` anônimo - as camadas IAM e ACL diferem
 2. Procure em buckets públicos por chaves de service account `*.json` e `terraform.tfstate`
 3. Email da SA default de compute: `PROJECT_NUMBER-compute@developer.gserviceaccount.com`
 4. Combine com a skill `kubernetes` quando o alvo roda em GKE
-5. Apps hospedados no Firebase costumam usar um projeto GCP por baixo — pivote do web para o ID do projeto GCP nas configs
+5. Apps hospedados no Firebase costumam usar um projeto GCP por baixo - pivote do web para o ID do projeto GCP nas configs
 
 ### Resumo
 
-Segurança em GCP exige IAM de menor privilégio, nenhum caminho de dados público, metadata/escopos apertados no compute e chaves de service account protegidas. Enumere a partir de qualquer credencial ou shell — até acesso somente leitura ao GCS costuma revelar artefatos de escalação.
+Segurança em GCP exige IAM de menor privilégio, nenhum caminho de dados público, metadata/escopos apertados no compute e chaves de service account protegidas. Enumere a partir de qualquer credencial ou shell - até acesso somente leitura ao GCS costuma revelar artefatos de escalação.
 
 ## Evidência a capturar
 - Requisição e resposta HTTP verbatim (par request/response do proxy),

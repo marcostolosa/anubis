@@ -97,7 +97,7 @@ Em caso de dúvida, consulte web_search com:
 
 Complemento: `wafw00f <url>` faz fingerprint do WAF/CDN na frente do alvo
 (Cloudflare, Akamai, AWS WAF etc.). Rode uma vez depois que o httpx confirmar
-que o host está vivo — a identidade do WAF decide se você deve estrangular o
+que o host está vivo - a identidade do WAF decide se você deve estrangular o
 fuzzing, trocar para conjuntos de payload de evasão, ou assumir bloqueio e
 rotear de outro jeito.
 

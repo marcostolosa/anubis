@@ -135,12 +135,12 @@ Quando `TypeNameHandling` != `None`.
 
 ### Metodologia de teste
 
-1. **Ache os sinks** — localize chamadas de decode/unmarshal sobre dados influenciados pelo usuário
-2. **Confirme o formato** — magic bytes, stack traces de erro, fingerprint de framework
-3. **Oracle seguro** — callback OAST DNS/HTTP ou sleep/ping antes do PoC completo de RCE
-4. **Seleção de gadget** — case classpath/versão de runtime com as cadeias disponíveis
-5. **PoC mínimo** — demonstre execução de código ou bypass crítico de lógica com o comando menos destrutivo
-6. **Foco em sessão/cookie** — desserialize stores de sessão do servidor (Java, PHP) cedo
+1. **Ache os sinks** - localize chamadas de decode/unmarshal sobre dados influenciados pelo usuário
+2. **Confirme o formato** - magic bytes, stack traces de erro, fingerprint de framework
+3. **Oracle seguro** - callback OAST DNS/HTTP ou sleep/ping antes do PoC completo de RCE
+4. **Seleção de gadget** - case classpath/versão de runtime com as cadeias disponíveis
+5. **PoC mínimo** - demonstre execução de código ou bypass crítico de lógica com o comando menos destrutivo
+6. **Foco em sessão/cookie** - desserialize stores de sessão do servidor (Java, PHP) cedo
 
 ### Validação
 
@@ -175,11 +175,11 @@ Quando `TypeNameHandling` != `None`.
 
 ### Dicas de especialista
 
-1. Sempre faça fingerprint das versões antes de disparar ysoserial — cadeia errada é tempo e ruído perdidos
+1. Sempre faça fingerprint das versões antes de disparar ysoserial - cadeia errada é tempo e ruído perdidos
 2. Comece com gadgets de callback DNS/HTTP antes de execução de comando em alvos parecidos com produção
 3. Cheque cookies com nomes alternativos a `JSESSIONID`, `.ASPXAUTH`, `laravel_session`, tokens customizados
 4. Em white-box, rastreie de `readObject`/`unserialize`/`pickle.loads` para trás até a origem
-5. ViewState com MAC desligado ainda é comum em ASP.NET legado — teste cedo em apps `.aspx`
+5. ViewState com MAC desligado ainda é comum em ASP.NET legado - teste cedo em apps `.aspx`
 
 ### Ferramental
 
@@ -189,7 +189,7 @@ A geração de payload é a ferramenta central do profissional aqui. O sandbox t
 |------|-------------------|-----|
 | **ysoserial** (frohoff) | Java nativo | Payloads de gadget chain: `CommonsCollections1-7`, `Groovy1`, `Spring1/2` e `URLDNS` para um oracle DNS seguro sem execução. Precisa de JRE. |
 | **phpggc** (ambionics) | PHP `unserialize` / Phar | Cadeias POP de framework (Laravel, Symfony, WordPress, Drupal, Monolog). Precisa de `php-cli`. |
-| **ysoserial.net** | .NET `BinaryFormatter` / Json.NET | Payloads de gadget Windows/.NET. Precisa de .NET/mono — geralmente fora de escopo num sandbox Linux. |
+| **ysoserial.net** | .NET `BinaryFormatter` / Json.NET | Payloads de gadget Windows/.NET. Precisa de .NET/mono - geralmente fora de escopo num sandbox Linux. |
 
 ```
 # Java: prove the sink with a no-exec DNS oracle BEFORE any RCE chain
@@ -199,11 +199,11 @@ java -jar ysoserial.jar URLDNS "http://$(interactsh-client -json | jq -r .host)"
 ./phpggc -b Laravel/RCE9 system id
 ```
 
-Confirme o sink com um callback (`URLDNS` / interactsh OAST) antes de disparar uma cadeia de execução de comando, e case a cadeia com a versão de biblioteca identificada no fingerprint — a cadeia errada só gera ruído.
+Confirme o sink com um callback (`URLDNS` / interactsh OAST) antes de disparar uma cadeia de execução de comando, e case a cadeia com a versão de biblioteca identificada no fingerprint - a cadeia errada só gera ruído.
 
 ### Resumo
 
-Trate toda desserialização de dado não confiável como crítica. Padrões seguros usam validação de schema JSON sem polimorfismo de tipo, `yaml.safe_load`, tokens assinados e criptografados, ou nenhuma serialização customizada. Prove o impacto com callback ou execução limitada — não apenas com stack traces de erro.
+Trate toda desserialização de dado não confiável como crítica. Padrões seguros usam validação de schema JSON sem polimorfismo de tipo, `yaml.safe_load`, tokens assinados e criptografados, ou nenhuma serialização customizada. Prove o impacto com callback ou execução limitada - não apenas com stack traces de erro.
 
 ## Evidência a capturar
 - Requisição e resposta HTTP verbatim (par request/response do proxy),

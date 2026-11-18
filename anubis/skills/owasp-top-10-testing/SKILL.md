@@ -17,7 +17,7 @@ Durante a exploracao de um app web, para assegurar que as dez categorias foram
 consideradas. Combina com `web-app-penetration-testing` (fluxo) e com as skills
 de classe para o detalhe de cada tecnica.
 
-## Pre-requisitos / escopo
+## Pré-requisitos / escopo
 - Superficie ja mapeada (rotas, parametros, papeis) pela fase de recon.
 - Credenciais por papel quando o app tiver autenticacao.
 - Sandbox e proxy de evidencia ativos.
@@ -46,16 +46,16 @@ Para cada categoria, levante hipoteses, teste e marque a cobertura no grafo
 10. **A10 SSRF.** Parametros que buscam URLs; teste alcance a servicos internos e
     a metadados de nuvem dentro do escopo.
 
-## Scripts de referencia
+## Scripts de referência
 - Sinal amplo: `nuclei` com templates por categoria.
 - Classe especifica: `sqlmap`, `dalfox`, scanners de header, `trivy` (A06).
 - Replay e mutacao: `mitmproxy`.
 
-## Evidencia a capturar
+## Evidência a capturar
 Por finding: requisicao/resposta verbatim, passos de reproducao, categoria OWASP
 e, quando houver, PoC. Por categoria: a entrada de cobertura com o resultado.
 
-## Saida esperada
+## Saída esperada
 Findings verificados classificados por categoria OWASP com severidade, CVSS e
 evidencia, mais um mapa de cobertura das dez categorias (coberta, nao aplicavel
 ou bloqueada com justificativa).

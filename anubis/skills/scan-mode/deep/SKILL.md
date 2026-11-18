@@ -156,7 +156,7 @@ Quando as primeiras tentativas falham:
 ### Fase 6: Relatório abrangente
 
 - Documente cada vulnerabilidade confirmada com todos os detalhes
-- Inclua todos os níveis de severidade — findings baixos podem viabilizar cadeias
+- Inclua todos os níveis de severidade - findings baixos podem viabilizar cadeias
 - Passos de reprodução completos e PoC funcional
 - Recomendações de remediação com orientação específica
 - Anote as áreas que exigem revisão adicional além do escopo atual

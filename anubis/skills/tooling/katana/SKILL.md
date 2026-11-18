@@ -89,7 +89,7 @@ Regras críticas de correção:
 Mantendo a saída pequena (o katana NÃO tem teto de páginas por default, então dimensione o volume):
 - Limite escopo e volume: `-fs fqdn` (ou regex em `-cs`/`-cos`) para o crawl não vagar por todos os subdomínios, `-mdp <n>` para limitar páginas por domínio, `-fsu` para colapsar URLs quase idênticas, e `-ct`/`-d` para limitar tempo e profundidade.
 - Encolha cada registro: o JSONL default é verboso. Se você só precisa de endpoints, emita uma lista de URLs pura com `-f url` em vez de `-j`. Se precisar de JSONL, descarte as partes pesadas com `-or` (omite raw) e `-ob` (omite corpo), e baixe `-mrs` para limitar bytes por resposta.
-- Reserve `-jsl` / `-kf all` / `-d` mais alto para um alvo específico e estreitado — eles multiplicam a saída rápido em sites grandes.
+- Reserve `-jsl` / `-kf all` / `-d` mais alto para um alvo específico e estreitado - eles multiplicam a saída rápido em sites grandes.
 - Reduza, depois apague: quando o crawl terminar, extraia só o que você precisa (por exemplo `katana ... -f url -o urls.txt` ou `sort -u` numa lista de URLs, ou uma nota curta dos paths interessantes) e remova o arquivo/diretório bruto do crawl. Não deixe crawls brutos grandes parados depois de destilá-los.
 - Confira o tamanho (`du -sh <out>`); se estiver fora de proporção para o escopo, aperte `-fs`/`-mdp`/`-fsu`/`-d`/`-ct` e rode de novo em vez de manter.
 
@@ -110,11 +110,11 @@ Em caso de dúvida, consulte web_search com:
 `site:docs.projectdiscovery.io katana <flag> usage`
 
 Crawlers complementares / extratores de endpoint JS no sandbox:
-- `gospider -s https://target.tld -d 3 -c 10 -t 20` — crawler alternativo;
+- `gospider -s https://target.tld -d 3 -c 10 -t 20` - crawler alternativo;
   pega coisas que o Katana perde em sites esquisitos; use como segunda
   passada quando a saída do Katana parecer magra.
 - `~/tools/JS-Snooper/js_snooper.sh <domain>` e
-  `~/tools/jsniper.sh/jsniper.sh <domain>` — os dois recebem um domínio puro e
+  `~/tools/jsniper.sh/jsniper.sh <domain>` - os dois recebem um domínio puro e
   fazem a própria descoberta de arquivos JS internamente (o jsniper dirige httpx +
   katana + templates de arquivo do nuclei). Recorra a eles quando quiser uma
   varredura rápida de "ache endpoints/chaves/segredos em qualquer JS que este

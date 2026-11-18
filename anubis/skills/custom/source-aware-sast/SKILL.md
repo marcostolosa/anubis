@@ -162,7 +162,7 @@ eslint --no-config-lookup --rule '{"no-eval":2,"no-implied-eval":2}' \
 ```
 
 Quando bater num bundle minificado, rode `js-beautify <file>` para uma visão legível
-antes de fazer grep — e use `jshint --reporter=unix <file>` como checagem mais leve de
+antes de fazer grep - e use `jshint --reporter=unix <file>` como checagem mais leve de
 sintaxe/anti-pattern quando o ESLint estiver agressivo demais. As ferramentas
 `JS-Snooper` / `jsniper.sh` (em `katana.md`) são o próximo passo certo para minerar
 esses bundles atrás de candidatos a endpoint.

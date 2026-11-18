@@ -1,6 +1,6 @@
 ---
 name: api-spec-testing
-description: Pentest de API guiado por spec — exercite sistematicamente cada endpoint de um inventário OpenAPI/Swagger/Postman já ingerido, atrás de falhas de authz, injection e lógica de negócio
+description: Pentest de API guiado por spec - exercite sistematicamente cada endpoint de um inventário OpenAPI/Swagger/Postman já ingerido, atrás de falhas de authz, injection e lógica de negócio
 license: Apache-2.0
 metadata:
   author: anubis
@@ -14,7 +14,7 @@ metadata:
 > ``anubis.guard``. Alvo fora de escopo = pare.
 
 ## Quando usar
-Pentest de API guiado por spec — exercite sistematicamente cada endpoint de um inventário OpenAPI/Swagger/Postman já ingerido, atrás de falhas de authz, injection e lógica de negócio
+Pentest de API guiado por spec - exercite sistematicamente cada endpoint de um inventário OpenAPI/Swagger/Postman já ingerido, atrás de falhas de authz, injection e lógica de negócio
 
 ## Pré-requisitos / escopo
 - Engajamento com escopo e autorização válidos (``anubis.guard.scope``); o alvo
@@ -26,7 +26,7 @@ Pentest de API guiado por spec — exercite sistematicamente cada endpoint de um
 Quando o alvo é uma especificação de API (OpenAPI 3.x, Swagger 2.0 ou uma coleção
 Postman), a tarefa raiz a lista em **API Specifications** com o caminho do arquivo
 de spec no workspace e a(s) base URL(s) autorizada(s). Leia o arquivo de spec
-primeiro e monte seu próprio inventário de endpoints a partir dele — cada operação
+primeiro e monte seu próprio inventário de endpoints a partir dele - cada operação
 com método, path, parâmetros, schema do request-body (resolvendo `$ref`/`allOf`) e
 esquema de auth. Não redescubra a superfície por crawling. Percorra o inventário
 operação por operação e comprove os achados contra a(s) base URL(s) vivas, que
@@ -42,7 +42,7 @@ abuso é comparado.
 **2. Enumere a cobertura.** Rastreie cada `METHOD path` do inventário e marque como
 testado. Irmãos implícitos e não documentados também valem sondagem (ex.: se existe
 `GET /users/{id}`, tente `PUT`/`DELETE`/`PATCH` no mesmo path mesmo quando a spec os
-omite — specs subdocumentam operações de escrita com rotina).
+omite - specs subdocumentam operações de escrita com rotina).
 
 **3. Priorize por risco.** Leituras/escritas escopadas por objeto, exports,
 operações admin/staff e tudo que toque billing, auth ou PII primeiro.
@@ -50,7 +50,7 @@ operações admin/staff e tudo que toque billing, auth ou PII primeiro.
 ### O que testar por endpoint
 
 Teste a faixa completa de fraquezas de API em cada operação, guiado pelo que o
-contrato revela — não trate o que segue como checklist exaustivo. As classes de
+contrato revela - não trate o que segue como checklist exaustivo. As classes de
 maior rendimento em APIs são falhas de **autorização**, já que a spec entrega os
 identificadores de objeto e as fronteiras de privilégio para abusar: exemplos
 incluem BOLA/IDOR (troque `{id}`/`accountId`/`tenantId` entre duas contas), BFLA
@@ -59,7 +59,7 @@ incluem BOLA/IDOR (troque `{id}`/`accountId`/`tenantId` entre duas contas), BFLA
 um). Além de autorização, use os parâmetros e o body schema declarados como ponto de
 partida para mass assignment e exposição excessiva de dados, injection e
 type-confusion em todo parâmetro, e abuso de lógica de negócio multi-etapa e de
-rate-limit — e siga o contrato onde ele sugerir mais alguma coisa que valha sondar.
+rate-limit - e siga o contrato onde ele sugerir mais alguma coisa que valha sondar.
 
 ### Validação
 
@@ -71,10 +71,10 @@ achados de autorização: mesma requisição, token diferente, sucesso não auto
 
 ### Dicas
 
-- A(s) base URL(s) da spec são alvos autorizados — mande tráfego real.
+- A(s) base URL(s) da spec são alvos autorizados - mande tráfego real.
 - Templates de path usam `{param}`; substitua por valores reais da sua linha de base.
 - Em coleções Postman, valores de exemplo salvos e variáveis de ambiente são pistas
-  fortes de inputs válidos — use-os para passar rápido pela validação.
+  fortes de inputs válidos - use-os para passar rápido pela validação.
 - Mantenha uma tabela de cobertura em andamento para que nenhuma operação do
   inventário seja pulada.
 

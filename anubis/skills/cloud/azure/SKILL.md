@@ -226,14 +226,14 @@ Mapeie se um principal sem acesso direto a dados pode reconfigurar rede, identid
 
 ### Metodologia de teste
 
-1. **Estabelecer contexto** — tenant, subscription, nuvem, principal, audience do token e estado PIM ativo.
-2. **Inventariar os dois planos de role** — roles de diretório do Entra e roles de recurso do Azure com grupos, escopo, herança, condições, estado elegível/ativo e definições custom.
-3. **Mapear objetos de identidade** — aplicações, service principals, managed identities, owners, credenciais, federação e consent.
-4. **Revisar os portões de policy** — Conditional Access, métodos de autenticação, configurações de PIM, Azure Policy, deny assignments e restrições de rede.
-5. **Enumerar workloads/dados** — identificar onde a modificação do plano de controle rende execução de código, uso de identidade, segredos, backups ou acesso ao plano de dados.
-6. **Montar caminhos de acesso efetivo** — principal → permissão → mudança de recurso/identidade → privilégio ou dados downstream.
-7. **Cruzar logs** — sign-in/audit do Entra, PIM, Azure Activity, logs de recurso e alertas de Defender/Sentinel onde disponíveis.
-8. **Reavaliar fronteiras** — guest/home tenant, herança de management group, teste/produção, ownership de grupo e workload identities.
+1. **Estabelecer contexto** - tenant, subscription, nuvem, principal, audience do token e estado PIM ativo.
+2. **Inventariar os dois planos de role** - roles de diretório do Entra e roles de recurso do Azure com grupos, escopo, herança, condições, estado elegível/ativo e definições custom.
+3. **Mapear objetos de identidade** - aplicações, service principals, managed identities, owners, credenciais, federação e consent.
+4. **Revisar os portões de policy** - Conditional Access, métodos de autenticação, configurações de PIM, Azure Policy, deny assignments e restrições de rede.
+5. **Enumerar workloads/dados** - identificar onde a modificação do plano de controle rende execução de código, uso de identidade, segredos, backups ou acesso ao plano de dados.
+6. **Montar caminhos de acesso efetivo** - principal → permissão → mudança de recurso/identidade → privilégio ou dados downstream.
+7. **Cruzar logs** - sign-in/audit do Entra, PIM, Azure Activity, logs de recurso e alertas de Defender/Sentinel onde disponíveis.
+8. **Reavaliar fronteiras** - guest/home tenant, herança de management group, teste/produção, ownership de grupo e workload identities.
 
 ### Validação
 

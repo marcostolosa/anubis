@@ -23,7 +23,7 @@ Teste de segurança de upload de arquivo cobrindo bypass de extensão, manipula�
 - Perfil de ruído e budget definidos (``quiet``/``balanced``/``aggressive``).
 
 ## Procedimento
-Superfícies de upload são de alto risco: execução no servidor (RCE), XSS armazenado, distribuição de malware, tomada de storage e DoS. As stacks modernas misturam uploads direto para a nuvem, processadores em background e CDNs — a autorização e a validação precisam se sustentar em cada etapa.
+Superfícies de upload são de alto risco: execução no servidor (RCE), XSS armazenado, distribuição de malware, tomada de storage e DoS. As stacks modernas misturam uploads direto para a nuvem, processadores em background e CDNs - a autorização e a validação precisam se sustentar em cada etapa.
 
 ### Superfície de ataque
 

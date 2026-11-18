@@ -23,7 +23,7 @@ Teste de segurança em fluxos OAuth 2.0 e OIDC cobrindo manipulação de redirec
 - Perfil de ruído e budget definidos (``quiet``/``balanced``/``aggressive``).
 
 ## Procedimento
-Falhas em OAuth e OIDC costumam abrir caminho para account takeover, roubo de token e confusão de token entre clientes. Trate cada redirect, identificador de cliente e troca de token como fronteira de autorização — não como camada de conveniência.
+Falhas em OAuth e OIDC costumam abrir caminho para account takeover, roubo de token e confusão de token entre clientes. Trate cada redirect, identificador de cliente e troca de token como fronteira de autorização - não como camada de conveniência.
 
 ### Superfície de ataque
 
@@ -146,12 +146,12 @@ com.app://callback  (mobile custom scheme)
 
 ### Metodologia de teste
 
-1. **Mapear fluxos** — Identifique todos os grant types, clientes e redirect URIs em uso
-2. **Matriz de redirect** — Para cada cliente, fuzze a validação de redirect_uri com encoding e truques de parser
-3. **CSRF** — Inicie OAuth sem `state`; troque sessões no meio do fluxo
-4. **PKCE** — Replay de codes com verifier errado/ausente; faça downgrade do challenge method
-5. **Troca de token** — Troque codes/tokens entre clientes; teste aceitação cross-audience
-6. **Mobile/deep links** — Custom schemes, intent filters, hijacking de universal links
+1. **Mapear fluxos** - Identifique todos os grant types, clientes e redirect URIs em uso
+2. **Matriz de redirect** - Para cada cliente, fuzze a validação de redirect_uri com encoding e truques de parser
+3. **CSRF** - Inicie OAuth sem `state`; troque sessões no meio do fluxo
+4. **PKCE** - Replay de codes com verifier errado/ausente; faça downgrade do challenge method
+5. **Troca de token** - Troque codes/tokens entre clientes; teste aceitação cross-audience
+6. **Mobile/deep links** - Custom schemes, intent filters, hijacking de universal links
 
 ### Validação
 
@@ -180,21 +180,21 @@ com.app://callback  (mobile custom scheme)
 
 1. Sempre capture a cadeia completa de redirect, incluindo os 302 intermediários
 2. Compare o binding de parâmetros entre a etapa authorize e a etapa token (`redirect_uri`, `client_id`, PKCE)
-3. Teste clientes web e mobile — as regras de validação costumam divergir
-4. Cheque logout/revocation — tokens podem continuar válidos depois do "logout"
+3. Teste clientes web e mobile - as regras de validação costumam divergir
+4. Cheque logout/revocation - tokens podem continuar válidos depois do "logout"
 5. Encadeie com open redirect ou XSS no redirect_uri legítimo para exfiltrar codes
 
 ### Ferramental
 
-O sandbox traz **jwt_tool** (já clonado em `/home/pentester/tools/jwt_tool`) e `curl` — o suficiente para o lado de token do OAuth/OIDC.
+O sandbox traz **jwt_tool** (já clonado em `/home/pentester/tools/jwt_tool`) e `curl` - o suficiente para o lado de token do OAuth/OIDC.
 
-- **jwt_tool** (ticarpi) — inspeciona e adultera ID tokens / JWT access tokens: `alg:none`, confusão de chave `HS256`/`RS256`, injeção de `kid`, edição de claim (`sub`, `aud`, `iss`, `exp`):
+- **jwt_tool** (ticarpi) - inspeciona e adultera ID tokens / JWT access tokens: `alg:none`, confusão de chave `HS256`/`RS256`, injeção de `kid`, edição de claim (`sub`, `aud`, `iss`, `exp`):
   ```
   python3 /home/pentester/tools/jwt_tool/jwt_tool.py <ID_TOKEN>                    # decode/inspect
   python3 /home/pentester/tools/jwt_tool/jwt_tool.py <ID_TOKEN> -X a               # alg:none
   python3 /home/pentester/tools/jwt_tool/jwt_tool.py <ID_TOKEN> -X k -pk pub.pem   # RS256->HS256 confusion
   ```
-- **curl** — conduza a cadeia authorize → callback → token na mão para controlar cada parâmetro (`redirect_uri`, `client_id`, `state`, PKCE `code_challenge`/`code_verifier`) e testar os casos de binding/downgrade acima.
+- **curl** - conduza a cadeia authorize → callback → token na mão para controlar cada parâmetro (`redirect_uri`, `client_id`, `state`, PKCE `code_challenge`/`code_verifier`) e testar os casos de binding/downgrade acima.
 
 Humanos costumam usar a extensão SSO **EsPReSSO** (RUB-NDS) do Burp para visualizar o fluxo; ela é só GUI, então prefira `curl` + `jwt_tool` manuais dentro do sandbox.
 

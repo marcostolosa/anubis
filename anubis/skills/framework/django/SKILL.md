@@ -44,7 +44,7 @@ Teste de segurança em aplicações web Django e APIs Django REST Framework (DRF
 
 ### Alvos de alto valor
 
-- `/admin/` — brute force, credential stuffing, IDOR em objetos do admin
+- `/admin/` - brute force, credential stuffing, IDOR em objetos do admin
 - Endpoints de API com permission classes misturadas entre ViewSets
 - Upload de arquivo (`FileField`, `ImageField`), import/export (django-import-export)
 - Endpoints de busca/filtro usando `filter()`, objetos `Q` ou SQL raw
@@ -177,13 +177,13 @@ Backend Jinja2 sem autoescape: `{{7*7}}`, gadgets de RCE se o sandbox estiver ma
 
 ### Metodologia de teste
 
-1. **Mapear superfície** — URLs, schema DRF, admin, caminhos static/media
-2. **Matriz de auth** — não autenticado/usuário/staff para cada endpoint e método
-3. **Dono do objeto** — trocar IDs entre duas contas de usuário em toda rota CRUD
-4. **Auditoria de serializer** — identificar campos sensíveis graváveis e relações aninhadas
-5. **Ordem de middleware** — confirmar que auth roda antes da lógica de negócio; checar CSRF nas APIs de sessão
-6. **Paridade de channel** — mesma autorização nas ações WebSocket que nos equivalentes REST
-7. **Revisão de settings (white-box)** — DEBUG, ALLOWED_HOSTS, SECRET_KEY, flags de sessão/cookie
+1. **Mapear superfície** - URLs, schema DRF, admin, caminhos static/media
+2. **Matriz de auth** - não autenticado/usuário/staff para cada endpoint e método
+3. **Dono do objeto** - trocar IDs entre duas contas de usuário em toda rota CRUD
+4. **Auditoria de serializer** - identificar campos sensíveis graváveis e relações aninhadas
+5. **Ordem de middleware** - confirmar que auth roda antes da lógica de negócio; checar CSRF nas APIs de sessão
+6. **Paridade de channel** - mesma autorização nas ações WebSocket que nos equivalentes REST
+7. **Revisão de settings (white-box)** - DEBUG, ALLOWED_HOSTS, SECRET_KEY, flags de sessão/cookie
 
 ### Validação
 
@@ -211,19 +211,19 @@ Backend Jinja2 sem autoescape: `{{7*7}}`, gadgets de RCE se o sandbox estiver ma
 ### Dicas de operador
 
 1. ViewSets do DRF costumam proteger `list` e esquecer `destroy` ou rotas customizadas com `@action`
-2. Verifique subclasses de `APIView` sem `permission_classes` — descuido frequente
+2. Verifique subclasses de `APIView` sem `permission_classes` - descuido frequente
 3. Teste `?format=` e respostas HTML da browsable API para CSRF na auth de sessão
-4. `django.contrib.admin` usa auth separada — não assuma que a auth da API cobre o admin
+4. `django.contrib.admin` usa auth separada - não assuma que a auth da API cobre o admin
 5. Compare consumers WebSocket ASGI contra as permissions REST do mesmo recurso
 
 ### Ferramental
 
 Análise estática é o caminho mais rápido para chegar aos sinks acima em escopo white-box. O sandbox traz `python`/`pipx`, `semgrep`, `bandit`, `ast-grep` e `ripgrep`.
 
-- **bandit** (pré-instalado) — linter de segurança Python; sinaliza `mark_safe`, `extra()`, `RawSQL`, `subprocess`, crypto fraca, segredos hardcoded: `bandit -r . -ll`
-- **semgrep** (pré-instalado) com o ruleset Django — mais sinal que bandit para bugs específicos de framework (`.extra()`, `RawSQL`, `|safe`, `csrf_exempt`, `ALLOWED_HOSTS=['*']`): `semgrep --config p/django .`
-- **pip-audit** (PyPA) — scanner de CVE em dependências para versões conhecidas-vulneráveis de Django/DRF/simplejwt: `pipx install pip-audit && pip-audit -r requirements.txt`
-- **ast-grep** (pré-instalado) — grep estrutural rápido para chamadas de risco sem rodar SAST completo: `ast-grep run -p 'mark_safe($X)' -l python`
+- **bandit** (pré-instalado) - linter de segurança Python; sinaliza `mark_safe`, `extra()`, `RawSQL`, `subprocess`, crypto fraca, segredos hardcoded: `bandit -r . -ll`
+- **semgrep** (pré-instalado) com o ruleset Django - mais sinal que bandit para bugs específicos de framework (`.extra()`, `RawSQL`, `|safe`, `csrf_exempt`, `ALLOWED_HOSTS=['*']`): `semgrep --config p/django .`
+- **pip-audit** (PyPA) - scanner de CVE em dependências para versões conhecidas-vulneráveis de Django/DRF/simplejwt: `pipx install pip-audit && pip-audit -r requirements.txt`
+- **ast-grep** (pré-instalado) - grep estrutural rápido para chamadas de risco sem rodar SAST completo: `ast-grep run -p 'mark_safe($X)' -l python`
 
 Para o caminho `SECRET_KEY` → forja de signed-cookie/reset-token descrito em Problemas de sessão, o próprio `django.core.signing` é a "ferramenta": com a chave vazada você cunha valores válidos de `signing.dumps()` (cookies de sessão, tokens de reset de senha e RCE de sessão com backend `PickleSerializer`).
 

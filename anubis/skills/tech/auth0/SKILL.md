@@ -60,7 +60,7 @@ GET https://TENANT.auth0.com/.well-known/openid-configuration
 GET https://TENANT.auth0.com/.well-known/jwks.json
 ```
 
-**Userinfo autenticado** (exige bearer access token — requisição sem autenticação retorna 401)
+**Userinfo autenticado** (exige bearer access token - requisição sem autenticação retorna 401)
 ```
 GET https://TENANT.auth0.com/userinfo
 Authorization: Bearer <access_token>
@@ -94,7 +94,7 @@ Authorization: Bearer <access_token>
 **Ausência de enforcement de scope/RBAC**
 - API aceita qualquer access token válido sem a claim `scope` ou `permissions` exigida
 - RBAC habilitado no Auth0 mas a API não chama `/userinfo` nem valida o array `permissions`
-- `audience` errada aceita — token da App A funciona na API da App B
+- `audience` errada aceita - token da App A funciona na API da App B
 
 **Teste:**
 ```
@@ -118,7 +118,7 @@ Authorization: Bearer <token_with_audience_A>
 
 #### Organizations (multi-tenancy B2B)
 
-- Falta de validação de `org_id` na API — usuário da Org A acessa dados da Org B
+- Falta de validação de `org_id` na API - usuário da Org A acessa dados da Org B
 - Fluxos de convite aceitando domínios de e-mail do atacante
 - Membership da organização não revalidada após troca de role
 
@@ -155,20 +155,20 @@ Authorization: Bearer <token_with_audience_A>
 - Múltiplas APIs compartilhando chaves de assinatura sem validação de `aud`
 
 **Resource Owner Password Grant (se habilitado)**
-- Grant legado habilitado — username/password direto no token endpoint, pulando o MFA do Universal Login
+- Grant legado habilitado - username/password direto no token endpoint, pulando o MFA do Universal Login
 
 **Impersonation / delegação**
 - Recursos de `act_as` ou delegação mal configurados (recursos legados em tenants antigos)
 
 ### Metodologia de teste
 
-1. **Extraia a config do tenant** — Domain, client_id, audience, scopes a partir do app
-2. **Matriz de callback/origin** — Faça fuzz nas Allowed Callback URLs e Web Origins
-3. **Validação de token** — Troque audiences, remova scopes, tokens expirados, chaves de assinatura erradas
-4. **Fronteira de org** — Dois usuários de orgs distintas acessando recursos org-scoped um do outro
-5. **Política de MFA** — Ações sensíveis sem step-up; caminhos de API que pulam o MFA
-6. **Management API** — Cace credenciais M2M vazadas; teste as fronteiras de scope
-7. **Rules/Actions** — Rastreie injeção de claim a partir de `user_metadata` / `app_metadata`
+1. **Extraia a config do tenant** - Domain, client_id, audience, scopes a partir do app
+2. **Matriz de callback/origin** - Faça fuzz nas Allowed Callback URLs e Web Origins
+3. **Validação de token** - Troque audiences, remova scopes, tokens expirados, chaves de assinatura erradas
+4. **Fronteira de org** - Dois usuários de orgs distintas acessando recursos org-scoped um do outro
+5. **Política de MFA** - Ações sensíveis sem step-up; caminhos de API que pulam o MFA
+6. **Management API** - Cace credenciais M2M vazadas; teste as fronteiras de scope
+7. **Rules/Actions** - Rastreie injeção de claim a partir de `user_metadata` / `app_metadata`
 
 ### Validação
 
@@ -195,11 +195,11 @@ Authorization: Bearer <token_with_audience_A>
 
 ### Dicas de campo
 
-1. Sempre capture a URL de authorize completa — `audience` e `scope` revelam os alvos de API
-2. Decodifique o JWT do access token — confira as claims `permissions`, `scope`, `org_id`, `https://.../roles`
-3. Teste tenants de dev/stage separadamente — as regras de callback costumam ser mais fracas
+1. Sempre capture a URL de authorize completa - `audience` e `scope` revelam os alvos de API
+2. Decodifique o JWT do access token - confira as claims `permissions`, `scope`, `org_id`, `https://.../roles`
+3. Teste tenants de dev/stage separadamente - as regras de callback costumam ser mais fracas
 4. Combine com as skills `oauth` e `authentication_jwt` para testar a camada de fluxo/token
-5. Credenciais M2M da Management API em logs de CI são de alto valor — procure no GitHub, buckets, artefatos
+5. Credenciais M2M da Management API em logs de CI são de alto valor - procure no GitHub, buckets, artefatos
 
 ### Resumo
 

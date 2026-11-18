@@ -247,7 +247,7 @@ pop graphic-context
 
 ### Dicas de operador
 
-1. Prefira oráculos OAST; evite sleeps longos — delays curtos e condicionados reduzem ruído
+1. Prefira oráculos OAST; evite sleeps longos - delays curtos e condicionados reduzem ruído
 2. Quando a injeção de comando é fraca, pivote para file write ou caminhos de desserialização/SSTI
 3. Trate conversores/renderers como sinks de primeira classe; muitos rodam fora do processo com delegates poderosos
 4. Para Java/.NET, enumere classpaths/assemblies e gadgets conhecidos; verifique com payloads out-of-band
@@ -259,7 +259,7 @@ pop graphic-context
 
 - Listener de reverse shell: `ncat -lvnp 4444` (no sandbox; `ncat` é a
   variante de netcat que vem na imagem). Combine com um payload de shell
-  one-shot só quando OAST + leituras seletivas forem insuficientes — nunca
+  one-shot só quando OAST + leituras seletivas forem insuficientes - nunca
   deixe um shell persistente quando um único comando direcionado prova o
   ponto.
 

@@ -97,11 +97,11 @@ Capture o ID token de cada um.
 
 #### Regras do Firestore
 
-Regras não são filtros — uma query precisa incluir as restrições que tornam a regra verdadeira para todos os documentos retornados.
+Regras não são filtros - uma query precisa incluir as restrições que tornam a regra verdadeira para todos os documentos retornados.
 
 **Falhas comuns**
-- `allow read: if request.auth != null` — qualquer usuário autenticado lê todos os dados
-- `allow write: if request.auth != null` — acesso de escrita em massa
+- `allow read: if request.auth != null` - qualquer usuário autenticado lê todos os dados
+- `allow write: if request.auth != null` - acesso de escrita em massa
 - Falta de validação por campo (permite adicionar campos `isAdmin`/`role`/`tenantId`)
 - Uso de `ownerId`/`orgId` fornecidos pelo cliente em vez de `resource.data.ownerId == request.auth.uid`
 - Regras de list amplas demais em coleções raiz (existe checagem por doc, mas o list ainda vaza)
@@ -161,7 +161,7 @@ Acesso de escrita é tão importante quanto acesso de leitura e é rotineirament
 
 Revise o código das regras quando estiver disponível e sinalize:
 
-- `allow read, write: if request.time < timestamp.date(...)` — o gate temporal comum do modo de teste do console
+- `allow read, write: if request.time < timestamp.date(...)` - o gate temporal comum do modo de teste do console
 - catch-alls `{allPaths=**}`
 - `request.auth != null` como único gate de autorização
 - checagens de presença de claim como `request.auth.token.roles.size() > 0` sem validação de role ou tenant
@@ -187,7 +187,7 @@ Regras de Storage usam semântica de OR entre matches: um match permissivo poste
 
 #### Cloud Functions
 
-`onCall` fornece `context.auth` automaticamente; `onRequest` precisa verificar ID tokens explicitamente. O Admin SDK ignora as regras — toda checagem de ownership/tenant tem que estar no código.
+`onCall` fornece `context.auth` automaticamente; `onRequest` precisa verificar ID tokens explicitamente. O Admin SDK ignora as regras - toda checagem de ownership/tenant tem que estar no código.
 
 **Falhas comuns**
 - Confiar no `uid`/`orgId` do corpo da requisição em vez de `context.auth`

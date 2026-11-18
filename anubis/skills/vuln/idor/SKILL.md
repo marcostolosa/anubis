@@ -65,7 +65,7 @@ Falhas de autorização no nível de objeto (BOLA/IDOR) levam a exposição de d
 **Análise de parâmetro**
 - Paginação/cursors: `page[offset]`, `page[limit]`, `cursor`, `nextPageToken` (muitas vezes revelam ou aceitam cross-tenant/estado)
 - Endpoints de diretório/lista como semeadores: search/list/suggest/export costumam vazar IDs de objeto para exploração secundária
-- Encontre params não documentados com `arjun -u <url>` (GET) ou `arjun -u <url> -m POST` —
+- Encontre params não documentados com `arjun -u <url>` (GET) ou `arjun -u <url> -m POST` -
   revela filtros ocultos como `?include_deleted=1`, `?as_user=…`, `?owner_id=…`
   que com frequência ampliam a superfície de IDOR.
 
@@ -208,7 +208,7 @@ query IDOR {
 - Dados soft-privatizados cujo conteúdo já é público
 - Lookups idempotentes de metadata que não revelam conteúdo sensível
 - Checagens corretas de nível de linha aplicadas em todos os canais
-- Array vazio / null retornado para recurso de outro usuário — enforcement silencioso, não exposição; compare com a visão do dono para confirmar que o dado realmente falta em vez de estar só escondido pelo formato da resposta
+- Array vazio / null retornado para recurso de outro usuário - enforcement silencioso, não exposição; compare com a visão do dono para confirmar que o dado realmente falta em vez de estar só escondido pelo formato da resposta
 
 ### Impacto
 

@@ -169,7 +169,7 @@ Credenciais fracas ou default continuam entre as vulnerabilidades mais prevalent
 
 #### Wordlists
 
-Nenhuma wordlist de senhas vem no sandbox por padrão — baixe o que precisar em `/home/pentester/tools/wordlists` em tempo de execução:
+Nenhuma wordlist de senhas vem no sandbox por padrão - baixe o que precisar em `/home/pentester/tools/wordlists` em tempo de execução:
 - Senhas comuns (ex.: `rockyou.txt`) a partir da fonte upstream
 - SecLists `Passwords/` e `Passwords/Default-Credentials/` (defaults de fornecedor) em https://github.com/danielmiessler/SecLists
 - Listas customizadas a partir de scraping específico do alvo

@@ -180,9 +180,9 @@ Falhas de lógica de negócio exploram funcionalidade prevista para violar invar
 
 ### Dicas de especialista
 
-1. Comece pelos invariantes e pelos ledgers, não pela UI — prove que a conservação de valor quebra
+1. Comece pelos invariantes e pelos ledgers, não pela UI - prove que a conservação de valor quebra
 2. Teste com tempo e concorrência; muitos bugs só aparecem sob pressão
-3. Recompute os totais no servidor; nunca aceite matemática do cliente — sinalize quando observar o contrário
+3. Recompute os totais no servidor; nunca aceite matemática do cliente - sinalize quando observar o contrário
 4. Trate idempotência e retries como cidadãos de primeira classe: verifique escopo e persistência da chave
 5. Sonde workers de background e webhooks em separado; costumam pular auth e checagens de regra
 6. Valide os gates de papel/feature no serviço que muta o estado, não apenas na borda

@@ -65,7 +65,7 @@ GET /api/openapi.json
 GET /internal/openapi.json
 ```
 
-Extraia: paths, parâmetros, securitySchemes, scopes, servers. Endpoints com `include_in_schema=False` não aparecem — faça fuzzing com base nos prefixos descobertos e em nomes comuns de admin/debug.
+Extraia: paths, parâmetros, securitySchemes, scopes, servers. Endpoints com `include_in_schema=False` não aparecem - faça fuzzing com base nos prefixos descobertos e em nomes comuns de admin/debug.
 
 **Mapeamento de dependências**
 
@@ -82,7 +82,7 @@ Para cada rota, identifique:
 - Rotas sem as dependências de segurança que outras rotas têm
 - `Depends` usado no lugar de `Security` (ignora enforcement de scope)
 - Presença de token tratada como autenticação, sem verificação de assinatura
-- `OAuth2PasswordBearer` só devolve a string do token — confirme que as rotas não tratam a presença como auth
+- `OAuth2PasswordBearer` só devolve a string do token - confirme que as rotas não tratam a presença como auth
 
 **Uso indevido de JWT**
 - Decode sem verify: teste tokens sem assinatura, tokens assinados pelo atacante

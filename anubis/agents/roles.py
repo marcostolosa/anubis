@@ -21,15 +21,19 @@ class Role(StrEnum):
 #: ``graph_tools`` e encerram com ``agent_finish``. Tools de fases futuras
 #: (agent_browser, proxy, python_runtime, finding_recorder, reporting, todo) serao
 #: adicionadas aqui quando existirem no catalogo.
+#: Base comum dos workers especializados (recon/exploit/post_exploit), evitando
+#: repetir a mesma tupla em tres lugares.
+_WORKER_TOOLS: tuple[str, ...] = (
+    "thinking", "notes", "load_skill", "shell", "graph_tools", "agent_finish",
+)
+
 ROLE_TOOLS: dict[Role, tuple[str, ...]] = {
     Role.ORCHESTRATOR: (
         "thinking", "notes", "load_skill", "agents_graph", "graph_tools", "finish",
     ),
-    Role.RECON: ("thinking", "notes", "load_skill", "shell", "graph_tools", "agent_finish"),
-    Role.EXPLOIT: ("thinking", "notes", "load_skill", "shell", "graph_tools", "agent_finish"),
-    Role.POST_EXPLOIT: (
-        "thinking", "notes", "load_skill", "shell", "graph_tools", "agent_finish",
-    ),
+    Role.RECON: _WORKER_TOOLS,
+    Role.EXPLOIT: _WORKER_TOOLS,
+    Role.POST_EXPLOIT: _WORKER_TOOLS,
     Role.REPORTER: ("thinking", "graph_tools", "finish"),
     Role.RETESTER: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
 }

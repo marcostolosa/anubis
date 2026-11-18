@@ -67,7 +67,7 @@ Vazamentos de informação aceleram a exploração revelando código, configura�
 
 #### Schemas de API e introspecção
 
-- OpenAPI/Swagger: `/swagger`, `/api-docs`, `/openapi.json` — enumere operações ocultas/privilegiadas
+- OpenAPI/Swagger: `/swagger`, `/api-docs`, `/openapi.json` - enumere operações ocultas/privilegiadas
 - GraphQL: introspecção habilitada; sugestões de campo; exposição de erro via campos inválidos
 - gRPC: server reflection expondo serviços/mensagens
 
@@ -198,7 +198,7 @@ Não atribua Confidentiality Low só porque a informação ajuda no reconhecimen
 4. Sonde caches/CDNs em busca de chaves alheias à identidade; verifique se o Vary inclui Authorization/tenant
 5. Trate introspecção e reflection como findings de configuração em GraphQL/gRPC
 6. Minere os endpoints de observabilidade por último; são ruidosos mas rendem bem em setups mal configurados
-7. Encadeie rápido até um risco concreto e pare — a prova deve ser mínima e reversível
+7. Encadeie rápido até um risco concreto e pare - a prova deve ser mínima e reversível
 
 ### Resumo
 

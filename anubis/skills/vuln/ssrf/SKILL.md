@@ -144,7 +144,7 @@ Server-Side Request Forgery permite que o servidor alcance redes e serviços que
 - Use OAST (DNS/HTTP) para confirmar egress. `interactsh-client -v` (rodando
   no sandbox) entrega um domínio `*.oast.fun` único; embuta esse domínio no
   parâmetro de URL e observe o stdout do interactsh para o hit DNS/HTTP de
-  entrada. Cada invocação gera um domínio novo — reinicie entre payloads se
+  entrada. Cada invocação gera um domínio novo - reinicie entre payloads se
   precisar correlacionar hits a uma request específica.
 - Deduza alcançabilidade interna a partir de timing, tamanho de resposta, erros de TLS e diferenças de ETag
 - Monte um mapa de portas por busca binária em timeouts (timeouts curtos de connect/read geram diffs mais limpos)
@@ -179,7 +179,7 @@ Server-Side Request Forgery permite que o servidor alcance redes e serviços que
 - Allowlists estritas com DNS pinning e sem seguir redirect
 - simuladores/mocks de SSRF devolvendo respostas enlatadas sem egress real
 - egress bloqueado, confirmado por erros uniformes em todos os alvos e protocolos
-- callbacks OAST em que o IP de origem é o da máquina do testador, não do servidor — quem fez a request foi o browser ou um fetch client-side, não o backend
+- callbacks OAST em que o IP de origem é o da máquina do testador, não do servidor - quem fez a request foi o browser ou um fetch client-side, não o backend
 
 ### Impacto
 

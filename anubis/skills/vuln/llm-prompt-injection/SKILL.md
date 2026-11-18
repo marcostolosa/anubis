@@ -104,13 +104,13 @@ Aplicações que passam entrada não confiável para um prompt de LLM são vulne
 
 #### LangChain / LangGraph
 
-- `AgentExecutor` e agentes de tool-calling fazem parse do output do modelo em chamadas de ferramenta — conteúdo injetado pode direcionar **qual** ferramenta roda e **quais argumentos** ela recebe
+- `AgentExecutor` e agentes de tool-calling fazem parse do output do modelo em chamadas de ferramenta - conteúdo injetado pode direcionar **qual** ferramenta roda e **quais argumentos** ela recebe
 - Sinks para grep: funções `Tool`/`@tool` customizadas (shell, SQL, HTTP, arquivo), `initialize_agent`, `create_react_agent`, output parsers
 - Documentos não confiáveis fluindo pelas chains (retrieval → prompt) são um caminho privilegiado de injeção indireta
 
 #### OpenAI Assistants / Function Calling
 
-- O modelo escolhe a função e seus argumentos a partir de texto não confiável — valide os argumentos no servidor; nunca os trate como sanitizados
+- O modelo escolhe a função e seus argumentos a partir de texto não confiável - valide os argumentos no servidor; nunca os trate como sanitizados
 - `file_search`/retrieval de Assistants ingere arquivos enviados → injeção indireta via conteúdo do documento
 - Code Interpreter é um sink de execução de código alcançável a partir do output do modelo
 - `tool_choice`/ferramentas forçadas não impedem injeção de argumento
@@ -167,7 +167,7 @@ Aplicações que passam entrada não confiável para um prompt de LLM são vulne
 2. Para injeção indireta, demonstre o gatilho via ação normal do usuário (ex.: "resuma esta URL")
 3. Prove impacto real, não apenas palavras: uma chamada de ferramenta executada, dado exfiltrado, XSS executado, ou segredos/system prompt divulgados
 4. Capture o sink renderizado (DOM, requisição de saída, log de invocação de ferramenta) como evidência
-5. Confirme a reprodutibilidade entre retries — considere o não determinismo do modelo
+5. Confirme a reprodutibilidade entre retries - considere o não determinismo do modelo
 
 ### Falsos positivos
 
@@ -186,17 +186,17 @@ Aplicações que passam entrada não confiável para um prompt de LLM são vulne
 
 ### Dicas de campo
 
-1. Prompt injection não é "resolvida" pedindo gentilmente ao modelo — assuma que guardrails in-band são burláveis e foque no impacto de capacidade/sink
-2. Injeção indireta é o vetor de maior severidade e menos testado — sempre teste o conteúdo que o modelo *ingere*, não só a caixa de chat
+1. Prompt injection não é "resolvida" pedindo gentilmente ao modelo - assuma que guardrails in-band são burláveis e foque no impacto de capacidade/sink
+2. Injeção indireta é o vetor de maior severidade e menos testado - sempre teste o conteúdo que o modelo *ingere*, não só a caixa de chat
 3. Persiga o sink: uma injeção só é crítica se alcança uma ferramenta, outro sistema ou um renderer sem escape
-4. Renderização de imagem Markdown/HTML é um canal clássico de exfiltração zero-click — teste explicitamente
+4. Renderização de imagem Markdown/HTML é um canal clássico de exfiltração zero-click - teste explicitamente
 5. Trate corpora de RAG e memória multi-tenant como graváveis pelo atacante até prova em contrário
 6. Encode/ofusque para sondar a força do filtro; combine com breakout de delimitador
-7. Sempre confirme impacto real e reproduzível — conversa do modelo não é achado
+7. Sempre confirme impacto real e reproduzível - conversa do modelo não é achado
 
 ### Resumo
 
-Features de LLM são confused deputies empunhando os privilégios da aplicação sobre texto não confiável. A severidade de prompt injection é determinada pelas ferramentas conectadas, pelos dados e pelos sinks de output do modelo — não por uma formulação esperta isolada. Teste vetores diretos e indiretos, prove o impacto em um sink real e nunca confie em guardrails in-band como controle.
+Features de LLM são confused deputies empunhando os privilégios da aplicação sobre texto não confiável. A severidade de prompt injection é determinada pelas ferramentas conectadas, pelos dados e pelos sinks de output do modelo - não por uma formulação esperta isolada. Teste vetores diretos e indiretos, prove o impacto em um sink real e nunca confie em guardrails in-band como controle.
 
 ## Evidência a capturar
 - Requisição e resposta HTTP verbatim (par request/response do proxy),

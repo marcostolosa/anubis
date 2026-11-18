@@ -59,12 +59,12 @@ Más configurações na AWS expõem credenciais, dados e caminhos de movimento l
 
 **Enumeração não autenticada**
 
-Use duas checagens separadas — elas respondem perguntas diferentes e não podem ser confundidas:
+Use duas checagens separadas - elas respondem perguntas diferentes e não podem ser confundidas:
 
 **1. Existência do bucket (o nome resolve?)**
 
 Objetivo: descobrir se um nome de bucket existe na AWS, sem precisar de `s3:ListBucket`.
-- O status HTTP de `head-bucket` ou `curl -I` é o sinal — não `aws s3 ls`.
+- O status HTTP de `head-bucket` ou `curl -I` é o sinal - não `aws s3 ls`.
 - `403 Forbidden` → o bucket existe, mas falta acesso (privado ou conta errada).
 - `404 Not Found` → o bucket não existe naquela região, ou o nome está errado.
 
@@ -75,7 +75,7 @@ curl -I https://target-bucket.s3.amazonaws.com/
 
 **2. Listagem pública (o ListBucket está concedido a usuários anônimos?)**
 
-Objetivo: confirmar que `s3:ListBucket` está concedido publicamente — achado separado e mais forte do que apenas a existência.
+Objetivo: confirmar que `s3:ListBucket` está concedido publicamente - achado separado e mais forte do que apenas a existência.
 - Rode `aws s3 ls` só neste passo; uma listagem bem-sucedida devolve chaves/prefixos de objeto.
 - Falha aqui não refuta a existência (um bucket privado continua devolvendo 403 na listagem).
 
@@ -186,12 +186,12 @@ curl http://169.254.169.254/latest/user-data
 
 ### Metodologia de teste
 
-1. **Descobrir credenciais** — Chaves em código, env, metadata ou SSRF
-2. **Identificar o principal** — `get-caller-identity`, mapear permissões efetivas
-3. **Enumerar recursos** — S3, EC2, IAM, Lambda dentro dos limites da policy
-4. **Caminhos de escalação** — Rodar o checklist de escalação contra as policies anexadas
-5. **Exposição de dados** — Buckets públicos, snapshots, segredos, scripts de user-data
-6. **Persistência** — Novas access keys, roles de backdoor, triggers Lambda (só no escopo autorizado)
+1. **Descobrir credenciais** - Chaves em código, env, metadata ou SSRF
+2. **Identificar o principal** - `get-caller-identity`, mapear permissões efetivas
+3. **Enumerar recursos** - S3, EC2, IAM, Lambda dentro dos limites da policy
+4. **Caminhos de escalação** - Rodar o checklist de escalação contra as policies anexadas
+5. **Exposição de dados** - Buckets públicos, snapshots, segredos, scripts de user-data
+6. **Persistência** - Novas access keys, roles de backdoor, triggers Lambda (só no escopo autorizado)
 
 ### Validação
 
@@ -219,34 +219,34 @@ curl http://169.254.169.254/latest/user-data
 ### Dicas práticas
 
 1. Rode sempre `get-caller-identity` primeiro para saber seu principal efetivo
-2. Distinga 403 de 404 no S3 — os dois são úteis e significam coisas diferentes
+2. Distinga 403 de 404 no S3 - os dois são úteis e significam coisas diferentes
 3. A partir da metadata, verifique a role do instance profile, não só credenciais de usuário
 4. Revise trust policies nas roles, não apenas permission policies
-5. Combine com subdomain takeover — nomes de bucket S3 pendurados em CNAMEs de DNS
+5. Combine com subdomain takeover - nomes de bucket S3 pendurados em CNAMEs de DNS
 
 ### Ferramentas
 
 Prefira CLIs leves em credencial e de instalação única. O sandbox tem `awscli`/`python`/`pipx`/`go` e egress de build.
 
-- **awscli** — a ferramenta primária de enumeração (usada ao longo desta skill). Comece sempre com `aws sts get-caller-identity`.
-- **enumerate-iam** (andresriancho) — script minúsculo que força bruta quais chamadas de API um conjunto de chaves consegue fazer quando você não pode ler a própria policy:
+- **awscli** - a ferramenta primária de enumeração (usada ao longo desta skill). Comece sempre com `aws sts get-caller-identity`.
+- **enumerate-iam** (andresriancho) - script minúsculo que força bruta quais chamadas de API um conjunto de chaves consegue fazer quando você não pode ler a própria policy:
   ```
   git clone https://github.com/andresriancho/enumerate-iam && cd enumerate-iam
   pip install -r requirements.txt
   python enumerate-iam.py --access-key AKIA... --secret-key ...
   ```
-- **cloudsplaining** (Salesforce) — análise offline de risco de policy IAM; encontra escalação de privilégio/exposição de recurso no JSON de auth-details:
+- **cloudsplaining** (Salesforce) - análise offline de risco de policy IAM; encontra escalação de privilégio/exposição de recurso no JSON de auth-details:
   ```
   pipx install cloudsplaining
   aws iam get-account-authorization-details > auth.json
   cloudsplaining scan --input-file auth.json
   ```
-- **CloudFox** (BishopFox) — binário Go único para inventário pós-comprometimento rápido e para expor "o que eu consigo fazer daqui": `cloudfox aws --profile <profile> all-checks`
-- **Pacu** (Rhino Security Labs) — o framework padrão de exploração AWS; mais pesado, mas o módulo `iam__privesc_scan` automatiza a tabela de escalação acima. Use para uma sessão de exploração completa (`run iam__enum_permissions`, depois `run iam__privesc_scan`).
+- **CloudFox** (BishopFox) - binário Go único para inventário pós-comprometimento rápido e para expor "o que eu consigo fazer daqui": `cloudfox aws --profile <profile> all-checks`
+- **Pacu** (Rhino Security Labs) - o framework padrão de exploração AWS; mais pesado, mas o módulo `iam__privesc_scan` automatiza a tabela de escalação acima. Use para uma sessão de exploração completa (`run iam__enum_permissions`, depois `run iam__privesc_scan`).
 
 ### Resumo
 
-Segurança em AWS exige IAM de menor privilégio, caminhos de dados públicos bloqueados, IMDSv2 com hop limits e policies de recurso apertadas. Enumere a partir de qualquer credencial encontrada — até acesso somente leitura costuma revelar cadeias de escalação.
+Segurança em AWS exige IAM de menor privilégio, caminhos de dados públicos bloqueados, IMDSv2 com hop limits e policies de recurso apertadas. Enumere a partir de qualquer credencial encontrada - até acesso somente leitura costuma revelar cadeias de escalação.
 
 ## Evidência a capturar
 - Requisição e resposta HTTP verbatim (par request/response do proxy),

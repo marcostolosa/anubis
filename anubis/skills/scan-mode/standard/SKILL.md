@@ -108,13 +108,13 @@ Teste cada superfície de ataque com método. Dispare subagentes focados para as
 
 Pergunte sempre: "Se eu consigo X, o que isso viabiliza depois?" Siga pivotando até o privilégio máximo ou a exposição máxima de dados.
 
-Prefira caminhos completos ponta a ponta (entrypoint → pivô → ação/dado privilegiado) a findings isolados. Use a aplicação como um usuário real usaria — o exploit tem que sobreviver ao workflow e às transições de estado reais.
+Prefira caminhos completos ponta a ponta (entrypoint → pivô → ação/dado privilegiado) a findings isolados. Use a aplicação como um usuário real usaria - o exploit tem que sobreviver ao workflow e às transições de estado reais.
 
 Quando descobrir um pivô útil (vazamento de info, fronteira fraca, acesso parcial), persiga o próximo passo de imediato em vez de parar no primeiro acerto.
 
 ### Mentalidade
 
-Metódico e sistemático. Documente enquanto avança. Valide tudo — nenhuma premissa sobre explorabilidade. Pense em impacto de negócio, não só em severidade técnica.
+Metódico e sistemático. Documente enquanto avança. Valide tudo - nenhuma premissa sobre explorabilidade. Pense em impacto de negócio, não só em severidade técnica.
 
 ## Evidência a capturar
 - Plano de intents com papel e objetivo de cada um,

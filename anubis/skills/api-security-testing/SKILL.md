@@ -17,7 +17,7 @@ Exploracao de APIs ja mapeadas pela skill `api-recon`. Foca nas classes de risco
 proprias de API, onde o controle de acesso em nivel de objeto e de funcao e o
 vetor dominante.
 
-## Pre-requisitos / escopo
+## Pré-requisitos / escopo
 - Mapa de rotas e arvore de permissoes vindos do recon.
 - Credenciais por papel (anonimo, usuario, privilegiado) e, se multi-tenant, pelo
   menos duas contas de tenants distintos.
@@ -44,15 +44,15 @@ vetor dominante.
 10. **API10 Consumo inseguro de APIs de terceiros.** Confianca cega em respostas
     de upstream; teste quando o alvo encadeia APIs externas.
 
-## Scripts de referencia
+## Scripts de referência
 - JWT: `jwt_tool`. GraphQL: introspeccao e ferramentas de batching.
 - Replay e mutacao: `mitmproxy`; fuzzing de parametro: `ffuf`, `arjun`.
 - Sinal: `nuclei` com templates de API.
 
-## Evidencia a capturar
+## Evidência a capturar
 Por finding: requisicao/resposta verbatim, as duas identidades/contas envolvidas
 em casos de BOLA/BFLA, passos de reproducao e, quando aplicavel, o PoC ou payload.
 
-## Saida esperada
+## Saída esperada
 Findings verificados mapeados ao OWASP API Top 10, cada um com severidade, CVSS e
 evidencia vinculada, e a cobertura por categoria registrada no grafo.

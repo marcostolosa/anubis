@@ -54,7 +54,7 @@ HTTP request smuggling (HRS) explora divergências entre um proxy de front-end e
 
 ### Conceitos centrais
 
-#### CL.TE — front-end usa Content-Length, back-end usa Transfer-Encoding
+#### CL.TE - front-end usa Content-Length, back-end usa Transfer-Encoding
 
 O front-end lê `Content-Length: X` bytes e repassa. O back-end lê até o terminador de chunk `0\r\n\r\n`. O atacante anexa uma requisição oculta após o terminador `0` que o front-end considera parte do mesmo body, mas o back-end trata como nova requisição.
 
@@ -70,7 +70,7 @@ G
 ```
 O `G` fica no buffer do socket do back-end e é anexado antes da requisição seguinte.
 
-#### TE.CL — front-end usa Transfer-Encoding, back-end usa Content-Length
+#### TE.CL - front-end usa Transfer-Encoding, back-end usa Content-Length
 
 O front-end lê o body em chunks até o fim. O back-end lê apenas os bytes de `Content-Length`, deixando o restante no socket.
 
@@ -88,9 +88,9 @@ SMUGGLED
 
 ```
 
-#### H2.CL — front-end HTTP/2 faz downgrade para HTTP/1.1 e injeta Content-Length
+#### H2.CL - front-end HTTP/2 faz downgrade para HTTP/1.1 e injeta Content-Length
 
-HTTP/2 não tem ambiguidade entre `Content-Length` e `TE` no próprio framing. Mas quando o front-end faz downgrade para HTTP/1.1 na saída para o back-end, o atacante pode injetar um header `content-length` na requisição HTTP/2 que conflita com o tamanho real do body. Observação: `content-length` é um header HTTP/2 comum — pseudo-headers são exclusivamente `:method`, `:path`, `:authority` e `:scheme`:
+HTTP/2 não tem ambiguidade entre `Content-Length` e `TE` no próprio framing. Mas quando o front-end faz downgrade para HTTP/1.1 na saída para o back-end, o atacante pode injetar um header `content-length` na requisição HTTP/2 que conflita com o tamanho real do body. Observação: `content-length` é um header HTTP/2 comum - pseudo-headers são exclusivamente `:method`, `:path`, `:authority` e `:scheme`:
 ```
 :method POST
 :path /
@@ -101,7 +101,7 @@ content-length: 0
 SMUGGLED_PREFIX
 ```
 
-#### H2.TE — HTTP/2 injeta o header Transfer-Encoding
+#### H2.TE - HTTP/2 injeta o header Transfer-Encoding
 
 Injete `transfer-encoding: chunked` nos headers HTTP/2 (o que a spec HTTP/2 proíbe, mas alguns front-ends repassam). O back-end recebe os dois headers e pode preferir TE sobre CL.
 
@@ -159,7 +159,7 @@ Content-Length: 100
 
 q=
 ```
-O `Content-Length: 100` do prefixo smuggled é maior que o body smuggled real, então o back-end aguarda 100 bytes — que ele retira da requisição do *próximo* usuário. O endpoint `/search` reflete a query, capturando headers e body da requisição seguinte.
+O `Content-Length: 100` do prefixo smuggled é maior que o body smuggled real, então o back-end aguarda 100 bytes - que ele retira da requisição do *próximo* usuário. O endpoint `/search` reflete a query, capturando headers e body da requisição seguinte.
 
 #### Envenenamento da fila de respostas
 
@@ -189,9 +189,9 @@ Content-Length: 6
 abc
 X
 ```
-Se a resposta atrasar 10–30 segundos, desync CL.TE é provável.
+Se a resposta atrasar 10-30 segundos, desync CL.TE é provável.
 
-**TE.CL:** envie uma requisição com body chunked completo (incluindo o terminador `0\r\n\r\n`, para o front-end ficar satisfeito) mas com `Content-Length` maior do que o body realmente fornece. O back-end, usando Content-Length, aguarda os bytes restantes que nunca chegam — produzindo timeout de 10–30 segundos. Definir Content-Length *menor* que o body causa envenenamento de socket (detecção por resposta diferencial), não timeout.
+**TE.CL:** envie uma requisição com body chunked completo (incluindo o terminador `0\r\n\r\n`, para o front-end ficar satisfeito) mas com `Content-Length` maior do que o body realmente fornece. O back-end, usando Content-Length, aguarda os bytes restantes que nunca chegam - produzindo timeout de 10-30 segundos. Definir Content-Length *menor* que o body causa envenenamento de socket (detecção por resposta diferencial), não timeout.
 
 #### Detecção por resposta diferencial
 
@@ -213,8 +213,8 @@ Para forçar divergência de TE:
 ```
 Transfer-Encoding: xchunked
 Transfer-Encoding : chunked       # espaço antes dos dois-pontos
-X: X<CRLF>Transfer-Encoding: chunked # injeção de header — injete bytes CRLF reais em <CRLF>, não a string literal \r\n
-Transfer-Encoding: chunked<CRLF>Transfer-Encoding: x  # TE duas vezes — injete bytes CRLF reais em <CRLF>
+X: X<CRLF>Transfer-Encoding: chunked # injeção de header - injete bytes CRLF reais em <CRLF>, não a string literal \r\n
+Transfer-Encoding: chunked<CRLF>Transfer-Encoding: x  # TE duas vezes - injete bytes CRLF reais em <CRLF>
 ```
 
 ### Detecção específica para HTTP/2
@@ -226,14 +226,14 @@ Transfer-Encoding: chunked<CRLF>Transfer-Encoding: x  # TE duas vezes — injete
 
 ### Metodologia de teste
 
-1. **Mapeie a cadeia de proxies** — identifique o front-end (CDN, load balancer, WAF) e o back-end (servidor de aplicação)
-2. **Sonde CL.TE** — envie um probe de timing com terminador chunked inconsistente; observe o atraso
-3. **Sonde TE.CL** — envie um probe de timing com body chunked completo mas Content-Length maior que o body real; observe o timeout do back-end
-4. **Ofusque o header TE** — teste cada variante de ofuscação (tab, espaço extra, duplicata, valor não padrão)
-5. **Confirme com resposta diferencial** — envie duas requisições idênticas em sequência rápida; se a segunda receber resposta inesperada, o socket está envenenado
-6. **Tente o exploit de bypass** — monte um `GET /admin` ou endpoint restrito smuggled e observe se o back-end aceita
-7. **Tente a captura** — envenene com um POST parcial apontando para um endpoint reflexivo; aguarde uma requisição seguinte para preencher o buffer
-8. **Teste H2.CL/H2.TE** — repita os mesmos probes em conexões HTTP/2 se o alvo suportar HTTP/2
+1. **Mapeie a cadeia de proxies** - identifique o front-end (CDN, load balancer, WAF) e o back-end (servidor de aplicação)
+2. **Sonde CL.TE** - envie um probe de timing com terminador chunked inconsistente; observe o atraso
+3. **Sonde TE.CL** - envie um probe de timing com body chunked completo mas Content-Length maior que o body real; observe o timeout do back-end
+4. **Ofusque o header TE** - teste cada variante de ofuscação (tab, espaço extra, duplicata, valor não padrão)
+5. **Confirme com resposta diferencial** - envie duas requisições idênticas em sequência rápida; se a segunda receber resposta inesperada, o socket está envenenado
+6. **Tente o exploit de bypass** - monte um `GET /admin` ou endpoint restrito smuggled e observe se o back-end aceita
+7. **Tente a captura** - envenene com um POST parcial apontando para um endpoint reflexivo; aguarde uma requisição seguinte para preencher o buffer
+8. **Teste H2.CL/H2.TE** - repita os mesmos probes em conexões HTTP/2 se o alvo suportar HTTP/2
 
 ### Validação
 
@@ -260,11 +260,11 @@ Transfer-Encoding: chunked<CRLF>Transfer-Encoding: x  # TE duas vezes — injete
 
 ### Dicas de especialista
 
-1. Use a extensão HTTP Request Smuggler do Burp Suite como scanner rápido, mas sempre confirme manualmente — falso positivo é comum
+1. Use a extensão HTTP Request Smuggler do Burp Suite como scanner rápido, mas sempre confirme manualmente - falso positivo é comum
 2. A ofuscação de TE é o caminho mais confiável; `Transfer-Encoding: xchunked` funciona em muitos back-ends Apache/IIS
 3. Mantenha os prefixos smuggled curtos durante a detecção; use o body mínimo para confirmar o desync antes de partir para ataques de captura
-4. H2.CL é a variante moderna de maior impacto — muitas CDNs traduzem HTTP/2 para HTTP/1.1 e derivam `Content-Length` do header comum `content-length` enviado na requisição HTTP/2 (não é pseudo-header — injete como campo de header normal)
-5. Em ataques de captura, defina o `Content-Length` do prefixo smuggled 50–100 bytes maior que seu body parcial para capturar um header de autenticação inteiro do próximo usuário
+4. H2.CL é a variante moderna de maior impacto - muitas CDNs traduzem HTTP/2 para HTTP/1.1 e derivam `Content-Length` do header comum `content-length` enviado na requisição HTTP/2 (não é pseudo-header - injete como campo de header normal)
+5. Em ataques de captura, defina o `Content-Length` do prefixo smuggled 50-100 bytes maior que seu body parcial para capturar um header de autenticação inteiro do próximo usuário
 6. Teste primeiro em janelas de baixo tráfego para não afetar usuários reais; sempre obtenha autorização explícita para tentativas de captura
 7. Se os probes de timing forem inconsistentes, faça pipelining de duas requisições na mesma conexão e procure troca inesperada de respostas
 

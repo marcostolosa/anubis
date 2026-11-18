@@ -30,7 +30,7 @@ Teste de segurança em aplicações NestJS. Foco em brechas de guard na pilha de
 **Pipeline de decorators**
 - Guards: `@UseGuards`, `CanActivate`, execution context (HTTP/WS/RPC), metadata do `Reflector`
 - Pipes: `ValidationPipe` (whitelist, transform, forbidNonWhitelisted), `ParseIntPipe`, pipes customizados
-- Interceptors: mapeamento de resposta, cache, logging, timeout — podem alterar o fluxo de request/response
+- Interceptors: mapeamento de resposta, cache, logging, timeout - podem alterar o fluxo de request/response
 - Filters: exception filters que podem vazar informação
 - Metadata: `@SetMetadata`, `@Public()`, `@Roles()`, `@Permissions()`
 
@@ -43,7 +43,7 @@ Teste de segurança em aplicações NestJS. Foco em brechas de guard na pilha de
 - REST: `@Controller`, versionamento (URI/Header/MediaType)
 - GraphQL: `@Resolver`, exposição de playground/sandbox
 - WebSocket: `@WebSocketGateway`, guards de gateway, autorização de room
-- Microsserviços: TCP, Redis, NATS, MQTT, gRPC, Kafka — muitas vezes sem auth no nível HTTP
+- Microsserviços: TCP, Redis, NATS, MQTT, gRPC, Kafka - muitas vezes sem auth no nível HTTP
 
 **Camada de dados**
 - TypeORM: repositories, QueryBuilder, queries raw, relations
@@ -62,10 +62,10 @@ Teste de segurança em aplicações NestJS. Foco em brechas de guard na pilha de
 
 - Endpoints Swagger/OpenAPI em produção (`/api`, `/api-docs`, `/api-json`, `/swagger`)
 - Endpoints de auth: login, register, refresh de token, reset de senha, callbacks OAuth
-- Controllers de admin decorados com `@Roles('admin')` — teste com tokens de nível usuário
+- Controllers de admin decorados com `@Roles('admin')` - teste com tokens de nível usuário
 - Endpoints de upload usando `FileInterceptor`/`FilesInterceptor`
 - Gateways WebSocket que compartilham lógica de negócio com controllers HTTP
-- Handlers de microsserviço (`@MessagePattern`, `@EventPattern`) — em geral sem guard
+- Handlers de microsserviço (`@MessagePattern`, `@EventPattern`) - em geral sem guard
 - Geradores CRUD (`@nestjsx/crud`) com endpoints auto-gerados
 - Jobs em background e tarefas agendadas (`@nestjs/schedule`)
 - Endpoints de health/metrics (`@nestjs/terminus`, `/health`, `/metrics`)
@@ -100,7 +100,7 @@ Para cada controller e método, identifique:
 
 **Brechas na pilha de decorators**
 - Guards executam: global → controller → método. Um método sem `@UseGuards` onde os irmãos têm é o achado número 1.
-- Metadata de `@Public()` fazendo o `AuthGuard` global pular o enforcement — cheque se está aplicado amplo demais.
+- Metadata de `@Public()` fazendo o `AuthGuard` global pular o enforcement - cheque se está aplicado amplo demais.
 - Métodos novos adicionados a controllers existentes sem herdar o guard esperado.
 
 **Troca de ExecutionContext**
@@ -108,7 +108,7 @@ Para cada controller e método, identifique:
 - Teste a mesma lógica de negócio por transportes alternativos para achar bypasses específicos de contexto.
 
 **Incompatibilidade de Reflector**
-- Guard lê `SetMetadata('roles', [...])` mas o decorator grava `'role'` (singular) — o guard não vê metadata e cai no default de permitir.
+- Guard lê `SetMetadata('roles', [...])` mas o decorator grava `'role'` (singular) - o guard não vê metadata e cai no default de permitir.
 - Composições com `applyDecorators()` sobrescrevendo acidentalmente guards mais estritos por permissivos.
 
 #### Exploits de validation pipe
@@ -126,7 +126,7 @@ Para cada controller e método, identifique:
 - `@ValidateIf()` e grupos de validação criando caminhos onde campos pulam a validação por completo.
 
 **Falta de parse pipes**
-- `@Param('id')` sem `ParseIntPipe`/`ParseUUIDPipe` — valores string chegam direto nas queries do ORM.
+- `@Param('id')` sem `ParseIntPipe`/`ParseUUIDPipe` - valores string chegam direto nas queries do ORM.
 
 #### Auth e Passport
 
@@ -136,7 +136,7 @@ Para cada controller e método, identifique:
 - Reuso de token entre serviços quando audience/issuer não é enforced
 
 **Problemas de estratégia Passport**
-- O retorno de `validate()` vira `req.user` — se devolve o registro completo do banco, campos sensíveis vazam a jusante
+- O retorno de `validate()` vira `req.user` - se devolve o registro completo do banco, campos sensíveis vazam a jusante
 - Múltiplas estratégias (JWT + sessão): uma pode furar as restrições da outra
 - Guards customizados retornando `true` para não autenticado como "auth opcional"
 
@@ -155,7 +155,7 @@ Para cada controller e método, identifique:
 #### Abuso de interceptor
 
 **Cache poisoning**
-- `CacheInterceptor` sem identidade de usuário/tenant na cache key — respostas de um usuário servidas para outro.
+- `CacheInterceptor` sem identidade de usuário/tenant na cache key - respostas de um usuário servidas para outro.
 - Teste: requisição autenticada, depois requisição não autenticada retornando dado cacheado.
 
 **Mapeamento de resposta**
@@ -171,11 +171,11 @@ Para cada controller e método, identifique:
 - Segredos de configuração de `forRoot`/`forRootAsync` acessíveis via injeção de `ConfigService` em qualquer módulo.
 
 **Problemas de escopo**
-- Providers com escopo de request (`Scope.REQUEST`) escopados por engano como DEFAULT (singleton) — contexto de request vaza entre requisições concorrentes.
+- Providers com escopo de request (`Scope.REQUEST`) escopados por engano como DEFAULT (singleton) - contexto de request vaza entre requisições concorrentes.
 
 #### Gateway WebSocket
 
-- Guards HTTP não se aplicam automaticamente a gateways WebSocket — `@UseGuards` precisa ser explícito.
+- Guards HTTP não se aplicam automaticamente a gateways WebSocket - `@UseGuards` precisa ser explícito.
 - Autenticação adiada de `handleConnection` para os handlers de mensagem permite envio de mensagem não autenticada.
 - Autorização de room/namespace: usuários entrando em rooms que não deveriam acessar.
 - Handlers `@SubscribeMessage()` confiando em auth de nível de conexão em vez de validação por mensagem.
@@ -184,7 +184,7 @@ Para cada controller e método, identifique:
 
 - Handlers `@MessagePattern`/`@EventPattern` em geral sem guards (considerados "internos").
 - Se o transporte (Redis, NATS, Kafka) é acessível pela rede, mensagens podem ser injetadas furando toda a segurança HTTP.
-- `ValidationPipe` pode estar configurado só para HTTP — payloads de microsserviço pulam a validação.
+- `ValidationPipe` pode estar configurado só para HTTP - payloads de microsserviço pulam a validação.
 
 #### Injeção via ORM
 
@@ -215,7 +215,7 @@ Para cada controller e método, identifique:
 ### Técnicas de bypass
 
 - `@Public()` / skip-metadata aplicado via decorators compostos no nível do método fazendo guards globais pularem por checagem de metadata no `Reflector`
-- Poluição de param de rota: `/users/123?id=456` — qual `id` vence nos guards vs nos handlers?
+- Poluição de param de rota: `/users/123?id=456` - qual `id` vence nos guards vs nos handlers?
 - Roteamento por versão: a v1 do endpoint pode continuar registrada sem o guard que foi adicionado à v2
 - `X-HTTP-Method-Override` ou `_method` processado pelo Express antes dos guards
 - Troca de content-type: `application/x-www-form-urlencoded` no lugar de JSON para furar validação específica de JSON
@@ -223,13 +223,13 @@ Para cada controller e método, identifique:
 
 ### Metodologia de teste
 
-1. **Enumerar** — Buscar Swagger/OpenAPI, mapear todos os controllers, resolvers e gateways
-2. **Auditoria de guard** — Mapear a pilha de decorators por método: quais guards, pipes e interceptors são aplicados em cada nível
-3. **Teste de matriz** — Testar cada endpoint em: não autenticado/usuário/admin × HTTP/WS/microsserviço
-4. **Sondagem de validação** — Enviar campos extra, tipos errados, objetos aninhados, arrays para achar brechas de pipe
-5. **Paridade de transporte** — Mesma operação via HTTP, WebSocket e transporte de microsserviço
-6. **Fronteiras de módulo** — Checar se providers de um módulo são acessíveis sem os imports devidos
-7. **Checagem de serialização** — Comparar campos crus da entidade com os campos da resposta da API
+1. **Enumerar** - Buscar Swagger/OpenAPI, mapear todos os controllers, resolvers e gateways
+2. **Auditoria de guard** - Mapear a pilha de decorators por método: quais guards, pipes e interceptors são aplicados em cada nível
+3. **Teste de matriz** - Testar cada endpoint em: não autenticado/usuário/admin × HTTP/WS/microsserviço
+4. **Sondagem de validação** - Enviar campos extra, tipos errados, objetos aninhados, arrays para achar brechas de pipe
+5. **Paridade de transporte** - Mesma operação via HTTP, WebSocket e transporte de microsserviço
+6. **Fronteiras de módulo** - Checar se providers de um módulo são acessíveis sem os imports devidos
+7. **Checagem de serialização** - Comparar campos crus da entidade com os campos da resposta da API
 
 ### Requisitos de validação
 

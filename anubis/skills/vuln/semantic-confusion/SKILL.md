@@ -227,7 +227,7 @@ Um achado válido de confusão deve incluir:
 
 ### Resumo
 
-Confusão semântica existe quando uma decisão de segurança e um consumidor privilegiado discordam sobre o significado dos mesmos dados influenciados pelo atacante. Modele o ciclo de vida completo da transformação, isole uma divergência por vez e prove as duas interpretações. A unidade reutilizável é a fronteira e sua invariante — não uma string específica de CVE.
+Confusão semântica existe quando uma decisão de segurança e um consumidor privilegiado discordam sobre o significado dos mesmos dados influenciados pelo atacante. Modele o ciclo de vida completo da transformação, isole uma divergência por vez e prove as duas interpretações. A unidade reutilizável é a fronteira e sua invariante - não uma string específica de CVE.
 
 ## Evidência a capturar
 - Requisição e resposta HTTP verbatim (par request/response do proxy),

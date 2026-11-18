@@ -168,7 +168,7 @@ Mass assignment vincula campos fornecidos pelo cliente diretamente em models/DTO
 
 ### Resumo
 
-Mass assignment é eliminado com mapeamento explícito e autorização por campo. Trate todo atributo fornecido pelo cliente — especialmente inputs aninhados ou em lote — como não confiável até ser validado contra uma allowlist e o escopo do chamador.
+Mass assignment é eliminado com mapeamento explícito e autorização por campo. Trate todo atributo fornecido pelo cliente - especialmente inputs aninhados ou em lote - como não confiável até ser validado contra uma allowlist e o escopo do chamador.
 
 ## Evidência a capturar
 - Requisição e resposta HTTP verbatim (par request/response do proxy),

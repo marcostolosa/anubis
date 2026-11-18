@@ -172,7 +172,7 @@ Pode devolver dados protegidos na entrega incremental. Confirme que o servidor s
 
 **Diretivas customizadas**
 
-@auth, @private e similares costumam anotar intenção sem aplicar controle — verifique a checagem real em cada caminho de resolver.
+@auth, @private e similares costumam anotar intenção sem aplicar controle - verifique a checagem real em cada caminho de resolver.
 
 #### Ataques de complexidade
 

@@ -23,7 +23,7 @@ Teste de race condition para bugs de TOCTOU, double-spend e manipulação de est
 - Perfil de ruído e budget definidos (``quiet``/``balanced``/``aggressive``).
 
 ## Procedimento
-Bugs de concorrência habilitam mudanças duplicadas de estado, bypass de quota, abuso financeiro e erros de privilégio. Trate todo read–modify–write e todo fluxo multi-etapa como concorrente em sentido adversarial.
+Bugs de concorrência habilitam mudanças duplicadas de estado, bypass de quota, abuso financeiro e erros de privilégio. Trate todo read-modify-write e todo fluxo multi-etapa como concorrente em sentido adversarial.
 
 ### Superfície de ataque
 
@@ -184,8 +184,8 @@ Bugs de concorrência habilitam mudanças duplicadas de estado, bypass de quota,
 ### Dicas de campo
 
 1. Prefira HTTP/2 com conexões aquecidas; adicione last-byte sync para precisão
-2. Comece pequeno (N=5–20), depois escale; ruído demais pode mascarar a janela
-3. Mire caminhos read–modify–write e endpoints com idempotency keys
+2. Comece pequeno (N=5-20), depois escale; ruído demais pode mascarar a janela
+3. Mire caminhos read-modify-write e endpoints com idempotency keys
 4. Compare REST vs GraphQL vs WebSocket; as proteções costumam diferir
 5. Procure lacunas entre serviços (filas, jobs, webhooks) e semântica de retry
 6. Cheque constraints únicas e uso de upsert; evite depender de checagens pré-insert

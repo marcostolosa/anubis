@@ -32,7 +32,7 @@ Otimize para feedback rápido em problemas críticos de segurança. Pule a enume
 ### Fase 1: Orientação rápida
 
 **Whitebox (código-fonte disponível)**
-- Foque nas mudanças recentes: git diffs, commits novos, arquivos modificados — é onde bugs frescos costumam estar
+- Foque nas mudanças recentes: git diffs, commits novos, arquivos modificados - é onde bugs frescos costumam estar
 - Rode triagem estática rápida primeiro nos arquivos alterados (`semgrep`, depois consultas `sg` direcionadas)
 - Rode ao menos uma passada leve de AST (`sg` ou Tree-sitter) para o mapeamento estrutural não ser pulado
 - Mantenha os comandos de AST bem escopados em caminhos alterados ou de alto risco; evite despejo amplo de padrões no repo inteiro
@@ -44,7 +44,7 @@ Otimize para feedback rápido em problemas críticos de segurança. Pule a enume
 **Blackbox (sem código-fonte)**
 - Mapeie autenticação e fluxos críticos de usuário
 - Identifique endpoints expostos e entrypoints
-- Pule descoberta profunda de conteúdo — teste o que já está acessível
+- Pule descoberta profunda de conteúdo - teste o que já está acessível
 
 ### Fase 2: Alvos de alto impacto
 
@@ -71,19 +71,19 @@ Pule em scans rápidos:
 
 ### Encadeamento
 
-Quando achar uma primitiva forte (fraqueza de auth, ponto de injeção, acesso interno), tente de imediato um pivô de alto impacto para demonstrar severidade máxima. Não pare num "talvez" de baixo contexto — transforme em uma sequência de exploit concreta que chegue a ação privilegiada ou dado sensível.
+Quando achar uma primitiva forte (fraqueza de auth, ponto de injeção, acesso interno), tente de imediato um pivô de alto impacto para demonstrar severidade máxima. Não pare num "talvez" de baixo contexto - transforme em uma sequência de exploit concreta que chegue a ação privilegiada ou dado sensível.
 
 ### Diretrizes operacionais
 
 - Use a ferramenta de browser para teste manual rápido dos fluxos críticos
 - Use o terminal para scans direcionados com presets rápidos (ex.: nuclei apenas com templates critical/high)
 - Use o proxy para inspecionar tráfego nos endpoints-chave
-- Pule fuzzing extensivo — use apenas payloads direcionados
+- Pule fuzzing extensivo - use apenas payloads direcionados
 - Crie subagentes só para tarefas paralelas de alta prioridade
 
 ### Mentalidade
 
-Pense como um bug hunter com tempo limitado indo atrás de quick wins. Priorize amplitude sobre profundidade nas áreas críticas. Se algo parece explorável, valide rápido e siga. Não trave — se um vetor de ataque não rende resultado rápido, pivote.
+Pense como um bug hunter com tempo limitado indo atrás de quick wins. Priorize amplitude sobre profundidade nas áreas críticas. Se algo parece explorável, valide rápido e siga. Não trave - se um vetor de ataque não rende resultado rápido, pivote.
 
 ## Evidência a capturar
 - Plano de intents com papel e objetivo de cada um,

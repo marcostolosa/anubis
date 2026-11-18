@@ -152,7 +152,7 @@ Pistas de TLS: CN/SAN do certificado referenciando o host default do provedor em
 
 - Pontue a severidade com base na reivindicabilidade atual somada ao impacto em origem confiável, não apenas em uma página de erro com marca do provedor
 - Ao avaliar a severidade, use `web_search` (se disponível) para o provedor/produto exato e confirme se ele hoje aplica prevenção de subdomain takeover, como verificação de ownership por TXT/custom-domain ou proteções de hostname reservado; se a busca não estiver disponível, não trate essa ausência como evidência de que o provedor impede a reivindicação
-- Se você confirmou positivamente que o provedor hoje impede a reivindicação por terceiros e não consegue burlar esse controle, trate o achado como severidade baixa em vez de takeover confirmado — um controle de provedor não confirmado não é motivo para rebaixar
+- Se você confirmou positivamente que o provedor hoje impede a reivindicação por terceiros e não consegue burlar esse controle, trate o achado como severidade baixa em vez de takeover confirmado - um controle de provedor não confirmado não é motivo para rebaixar
 - Reserve severidade alta/crítica para casos onde você consegue reivindicar o recurso ou provar fortemente a reivindicabilidade, e mostrar impacto relevante como abuso de redirect OAuth, abuso de escopo de cookie, confiança em CSP, recebimento de email ou controle de delegação NS. Ex.: takeovers de Elastic Beanstalk ainda são geralmente legítimos.
 
 ### Falsos positivos
@@ -180,7 +180,7 @@ Pistas de TLS: CN/SAN do certificado referenciando o host default do provedor em
 
 ### Resumo
 
-Segurança de subdomínio é segurança de ciclo de vida: se o DNS aponta para alguma coisa, você precisa ser dono e verificar essa coisa em todo provedor e caminho de produto. Remova ou verifique — não existe meio-termo seguro.
+Segurança de subdomínio é segurança de ciclo de vida: se o DNS aponta para alguma coisa, você precisa ser dono e verificar essa coisa em todo provedor e caminho de produto. Remova ou verifique - não existe meio-termo seguro.
 
 ## Evidência a capturar
 - Requisição e resposta HTTP verbatim (par request/response do proxy),
