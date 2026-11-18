@@ -22,10 +22,14 @@ class Role(StrEnum):
 #: (agent_browser, proxy, python_runtime, finding_recorder, reporting, todo) serao
 #: adicionadas aqui quando existirem no catalogo.
 ROLE_TOOLS: dict[Role, tuple[str, ...]] = {
-    Role.ORCHESTRATOR: ("thinking", "notes", "agents_graph", "graph_tools", "finish"),
-    Role.RECON: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
-    Role.EXPLOIT: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
-    Role.POST_EXPLOIT: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
+    Role.ORCHESTRATOR: (
+        "thinking", "notes", "load_skill", "agents_graph", "graph_tools", "finish",
+    ),
+    Role.RECON: ("thinking", "notes", "load_skill", "shell", "graph_tools", "agent_finish"),
+    Role.EXPLOIT: ("thinking", "notes", "load_skill", "shell", "graph_tools", "agent_finish"),
+    Role.POST_EXPLOIT: (
+        "thinking", "notes", "load_skill", "shell", "graph_tools", "agent_finish",
+    ),
     Role.REPORTER: ("thinking", "graph_tools", "finish"),
     Role.RETESTER: ("thinking", "notes", "shell", "graph_tools", "agent_finish"),
 }

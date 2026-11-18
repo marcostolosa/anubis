@@ -92,6 +92,16 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
         "required": ["summary"],
     },
+    "load_skill": {
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": "Nome (kebab-case) da skill a carregar, ex.: owasp-top-10-testing.",
+            },
+        },
+        "required": ["name"],
+    },
     "agents_graph": {
         "type": "object",
         "properties": {
