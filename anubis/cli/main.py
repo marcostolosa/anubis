@@ -50,18 +50,26 @@ def scan(
     non_interactive: bool = typer.Option(
         False, "-n", "--non-interactive", help="Headless; exit!=0 se achar vuln."
     ),
+    multi: bool = typer.Option(
+        False, "--multi", help="Ligar o Graph of Agents (planner + workers em paralelo)."
+    ),
 ) -> None:
     """Roda uma varredura contra um alvo autorizado."""
+    from anubis.config.settings import load_settings
     from anubis.core.runner import EXIT_FINDINGS, EXIT_REFUSED, ScanRequest, execute_scan
 
     console.print(f"[yellow]\\[!] uso autorizado apenas[/] - alvo: [bold]{target}[/]")
+    settings = load_settings()
+    if multi:
+        settings = settings.model_copy(update={"multi_agent": True})
     result = execute_scan(
         ScanRequest(
             target=target,
             scope_file=scope,
             scan_mode=scan_mode,
             non_interactive=non_interactive,
-        )
+        ),
+        settings=settings,
     )
 
     if result.exit_code == EXIT_REFUSED:

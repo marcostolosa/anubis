@@ -7,8 +7,10 @@ Findings ligam-se a evidência capturada pelo proxy (anubis.proxy).
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -27,7 +29,7 @@ class AssetKind(StrEnum):
 
 
 class Asset(BaseModel):
-    """Nó do asset graph."""
+    """No do asset graph."""
 
     id: str
     kind: AssetKind
@@ -35,6 +37,70 @@ class Asset(BaseModel):
     attributes: dict[str, str] = Field(default_factory=dict)
     in_scope: bool = True
     created_at: datetime = Field(default_factory=_now)
+
+
+class AssetEdge(BaseModel):
+    """Aresta dirigida do asset graph (ex.: host -has_service-> service)."""
+
+    source: str  # Asset.id de origem
+    target: str  # Asset.id de destino
+    relation: str = "related"
+    attributes: dict[str, str] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=_now)
+
+
+class IntentStatus(StrEnum):
+    """Ciclo de vida de um intent no exploration graph."""
+
+    PENDING = "pending"        # criado, ainda nao despachado
+    DISPATCHED = "dispatched"  # atribuido a um agente
+    IN_PROGRESS = "in_progress"
+    DONE = "done"
+    FAILED = "failed"
+    SKIPPED = "skipped"        # cancelado/parado
+
+
+class Intent(BaseModel):
+    """No do exploration graph: o que foi planejado e por que."""
+
+    id: str
+    role: str                  # recon | exploit | post_exploit | ...
+    objective: str
+    target: str = ""           # valor ou Asset.id alvo deste intent
+    status: IntentStatus = IntentStatus.PENDING
+    agent: str | None = None   # nome do agente que reivindicou o intent
+    created_at: datetime = Field(default_factory=_now)
+    updated_at: datetime = Field(default_factory=_now)
+
+
+class AttemptOutcome(StrEnum):
+    SUCCESS = "success"
+    FAILURE = "failure"
+    INCONCLUSIVE = "inconclusive"
+
+
+class Attempt(BaseModel):
+    """Resultado de uma tentativa (um agente executando um intent)."""
+
+    id: str
+    intent_id: str | None = None
+    agent: str
+    summary: str = ""
+    outcome: AttemptOutcome = AttemptOutcome.INCONCLUSIVE
+    asset_ids: list[str] = Field(default_factory=list)   # assets descobertos
+    finding_ids: list[str] = Field(default_factory=list)  # findings provados
+    created_at: datetime = Field(default_factory=_now)
+
+
+class CoverageEntry(BaseModel):
+    """Linha do coverage ledger: superficie/tecnica coberta ou pendente."""
+
+    key: str                   # chave estavel (ex.: "recon:http://alvo")
+    category: str = ""         # recon | exploit | post_exploit | ...
+    target: str = ""
+    covered: bool = False
+    note: str = ""
+    updated_at: datetime = Field(default_factory=_now)
 
 
 class Severity(StrEnum):
@@ -66,3 +132,26 @@ class Finding(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)  # refs no proxy
     status: VerificationStatus = VerificationStatus.UNVERIFIED
     created_at: datetime = Field(default_factory=_now)
+
+
+_VALID_SEVERITIES = {s.value for s in Severity}
+
+
+def build_finding(raw: dict[str, Any], index: int = 1) -> Finding:
+    """Materializa um :class:`Finding` a partir do dict bruto de uma tool.
+
+    Compartilhado por ``finish`` e ``agent_finish`` para normalizar severidade e
+    gerar id estavel. Severidade invalida vira ``INFO``.
+    """
+    sev = str(raw.get("severity", "info")).lower()
+    severity = Severity(sev) if sev in _VALID_SEVERITIES else Severity.INFO
+    return Finding(
+        id=str(raw.get("id") or f"F-{uuid.uuid4().hex[:8]}"),
+        title=str(raw.get("title") or f"finding {index}"),
+        severity=severity,
+        cvss=raw.get("cvss"),
+        owasp=raw.get("owasp"),
+        description=str(raw.get("description", "")),
+        poc=str(raw.get("poc", "")),
+        status=VerificationStatus.UNVERIFIED,
+    )

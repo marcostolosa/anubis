@@ -6,6 +6,22 @@ Importar este pacote registra as tools builtin no catálogo global
 
 from __future__ import annotations
 
-from anubis.tools.builtin import finish, notes, shell, thinking
+from anubis.tools.builtin import (
+    agent_finish,
+    agents_graph,
+    finish,
+    graph_tools,
+    notes,
+    shell,
+    thinking,
+)
 
-__all__ = ["finish", "notes", "shell", "thinking"]
+__all__ = [
+    "agent_finish",
+    "agents_graph",
+    "finish",
+    "graph_tools",
+    "notes",
+    "shell",
+    "thinking",
+]

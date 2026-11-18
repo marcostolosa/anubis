@@ -75,6 +75,99 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
         "required": ["summary"],
     },
+    "agent_finish": {
+        "type": "object",
+        "properties": {
+            "summary": {"type": "string", "description": "Resumo do trabalho deste agente."},
+            "outcome": {
+                "type": "string",
+                "description": "Resultado: success | failure | inconclusive.",
+                "default": "success",
+            },
+            "findings": {
+                "type": "array",
+                "description": "Findings provados (title, severity, cvss, owasp, description).",
+                "items": {"type": "object"},
+            },
+        },
+        "required": ["summary"],
+    },
+    "agents_graph": {
+        "type": "object",
+        "properties": {
+            "operation": {
+                "type": "string",
+                "description": (
+                    "create_agent | send_message_to_agent | wait_for_agents | "
+                    "stop_agent | view_agent_graph | agent_finish."
+                ),
+            },
+            "role": {
+                "type": "string",
+                "description": "Papel do agente a criar: recon | exploit | post_exploit.",
+            },
+            "task": {"type": "string", "description": "Tarefa (intent) a atribuir ao agente."},
+            "name": {"type": "string", "description": "Nome do agente alvo (mensagem/parada)."},
+            "message": {"type": "string", "description": "Mensagem de coordenacao."},
+            "names": {
+                "type": "array",
+                "description": "Nomes a aguardar em wait_for_agents (vazio = todos).",
+                "items": {"type": "string"},
+            },
+            "summary": {"type": "string", "description": "Resumo (agent_finish)."},
+            "outcome": {"type": "string", "description": "success | failure | inconclusive."},
+            "findings": {
+                "type": "array",
+                "description": "Findings provados (agent_finish).",
+                "items": {"type": "object"},
+            },
+        },
+        "required": ["operation"],
+    },
+    "graph_tools": {
+        "type": "object",
+        "properties": {
+            "operation": {
+                "type": "string",
+                "description": (
+                    "add_asset | add_edge | add_intent | record_result | "
+                    "mark_coverage | get_coverage | view."
+                ),
+            },
+            "kind": {
+                "type": "string",
+                "description": "Tipo do asset: host|service|endpoint|param|credential|finding.",
+            },
+            "value": {"type": "string", "description": "Valor do asset (add_asset)."},
+            "source": {"type": "string", "description": "Asset de origem (add_edge)."},
+            "target": {"type": "string", "description": "Asset de destino (add_edge) ou alvo."},
+            "relation": {"type": "string", "description": "Relacao da aresta (add_edge)."},
+            "role": {"type": "string", "description": "Papel do intent (add_intent)."},
+            "objective": {"type": "string", "description": "Objetivo do intent (add_intent)."},
+            "intent_id": {"type": "string", "description": "Intent associado (record_result)."},
+            "summary": {"type": "string", "description": "Resumo do resultado (record_result)."},
+            "outcome": {"type": "string", "description": "success | failure | inconclusive."},
+            "asset_ids": {
+                "type": "array",
+                "description": "Assets descobertos (record_result).",
+                "items": {"type": "string"},
+            },
+            "finding_ids": {
+                "type": "array",
+                "description": "Findings provados (record_result).",
+                "items": {"type": "string"},
+            },
+            "key": {"type": "string", "description": "Chave da cobertura (mark_coverage)."},
+            "category": {"type": "string", "description": "Categoria da cobertura."},
+            "note": {"type": "string", "description": "Nota da cobertura."},
+            "covered": {
+                "type": "boolean",
+                "description": "Marcar como coberto (mark_coverage).",
+                "default": True,
+            },
+        },
+        "required": ["operation"],
+    },
 }
 
 
