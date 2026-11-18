@@ -20,7 +20,13 @@ from anubis.agents.roles import Role
 from anubis.config.settings import Settings, load_settings
 from anubis.graph.models import Finding
 from anubis.guard.scope import Scope
-from anubis.llm.gateway import BudgetExceededError, LLMError, LLMGateway
+from anubis.llm.gateway import (
+    BudgetExceededError,
+    LLMError,
+    LLMGateway,
+    LLMResponse,
+    ToolCall,
+)
 from anubis.proxy.recorder import Recorder, RecorderError
 from anubis.sandbox.docker import Sandbox, SandboxError
 from anubis.tools.context import ToolContext, reset_context, set_context
@@ -77,31 +83,47 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
     except SandboxError as exc:
         return ScanResult(exit_code=EXIT_ERROR, refused_reason=f"sandbox: {exc}")
 
-    proxy_up = True
-    try:
-        recorder.start()
-    except RecorderError:
-        proxy_up = False  # proxy é opcional no run local da fase 1
+    # Proxy de evidência: opt-in. O binding finding↔tráfego (rotear o sandbox pelo
+    # proxy + chamar recorder.bind) entra na fase 5; até lá não subimos o mitmdump
+    # à toa. Ligue com ANUBIS_ENABLE_PROXY=1 para capturar flows manualmente.
+    proxy_up = False
+    if settings.enable_proxy:
+        try:
+            recorder.start()
+            proxy_up = True
+        except RecorderError:
+            proxy_up = False
 
     ctx = ToolContext(sandbox=sandbox, recorder=recorder if proxy_up else None)
     token = set_context(ctx)
+    turns = 0
+    error: str | None = None
     try:
         # (c) agente único (orchestrator agindo sozinho).
         gateway = LLMGateway(settings.llm)
         agent = build_agent(Role.ORCHESTRATOR, gateway, scope_text=scope_text)
         # (d) loop agêntico respeitando budgets.
         turns = _run_agent_loop(agent, request, settings)
+    except Exception as exc:  # noqa: BLE001 — erro inesperado vira EXIT_ERROR, não traceback
+        error = f"erro no motor: {exc}"
     finally:
         reset_context(token)
-        recorder.stop()
+        if proxy_up:
+            recorder.stop()
         sandbox.stop()  # (f) parar sandbox
 
     # (e) findings coletados pelo contexto.
     findings = list(ctx.findings)
+    notes = list(ctx.notes)
+    if error is not None:
+        return ScanResult(
+            exit_code=EXIT_ERROR, findings=findings, notes=notes, turns=turns, refused_reason=error
+        )
+
     exit_code = EXIT_OK
     if findings and request.non_interactive:
         exit_code = EXIT_FINDINGS
-    return ScanResult(exit_code=exit_code, findings=findings, notes=list(ctx.notes), turns=turns)
+    return ScanResult(exit_code=exit_code, findings=findings, notes=notes, turns=turns)
 
 
 def _authorize(request: ScanRequest, settings: Settings) -> tuple[Scope | None, str | None]:
@@ -191,37 +213,35 @@ def _run_agent_loop(agent: Agent, request: ScanRequest, settings: Settings) -> i
     return turns
 
 
-def _assistant_message(resp: object) -> dict[str, object]:
-    tool_calls = getattr(resp, "tool_calls", [])
+def _assistant_message(resp: LLMResponse) -> dict[str, object]:
     return {
         "role": "assistant",
-        "content": getattr(resp, "content", "") or "",
+        "content": resp.content or "",
         "tool_calls": [
             {
                 "id": c.id,
                 "type": "function",
                 "function": {"name": c.name, "arguments": c.arguments},
             }
-            for c in tool_calls
+            for c in resp.tool_calls
         ],
     }
 
 
-def _execute_tool(agent: Agent, call: object) -> str:
-    name = getattr(call, "name", "")
-    tool = agent.tools.get(name)
+def _execute_tool(agent: Agent, call: ToolCall) -> str:
+    tool = agent.tools.get(call.name)
     if tool is None:
-        return f"[erro] ferramenta desconhecida: {name}"
+        return f"[erro] ferramenta desconhecida: {call.name}"
     try:
-        args = json.loads(getattr(call, "arguments", "") or "{}")
+        args = json.loads(call.arguments or "{}")
         if not isinstance(args, dict):
             raise ValueError("arguments não é um objeto JSON")
     except (json.JSONDecodeError, ValueError) as exc:
-        return f"[erro] argumentos inválidos para {name}: {exc}"
+        return f"[erro] argumentos inválidos para {call.name}: {exc}"
     try:
         return str(tool.fn(**args))
     except Exception as exc:  # noqa: BLE001 — erro de tool não derruba o loop
-        return f"[erro] falha ao executar {name}: {exc}"
+        return f"[erro] falha ao executar {call.name}: {exc}"
 
 
 def _wrap_untrusted(output: str) -> str:

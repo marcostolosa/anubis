@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import shutil
+import socket
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,7 +72,29 @@ class Recorder:
         except OSError as exc:
             raise RecorderError(f"falha ao iniciar o mitmdump: {exc}") from exc
 
+        # Popen OK não garante o proxy no ar: aguarda a porta abrir, e falha se o
+        # processo morreu nesse meio-tempo.
+        if not self._await_ready(port, deadline_s=5.0):
+            code = self._process.poll() if self._process else None
+            self.stop()
+            raise RecorderError(
+                f"mitmdump não ficou pronto na porta {port}"
+                + (f" (saiu com código {code})" if code is not None else " (timeout)")
+            )
+
         self.port = port
+
+    def _await_ready(self, port: int, deadline_s: float) -> bool:
+        deadline = time.monotonic() + deadline_s
+        while time.monotonic() < deadline:
+            if self._process is None or self._process.poll() is not None:
+                return False  # processo morreu
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.settimeout(0.25)
+                if sock.connect_ex(("127.0.0.1", port)) == 0:
+                    return True
+            time.sleep(0.1)
+        return False
 
     def bind(self, finding_id: str, evidence_id: str) -> None:
         """Liga um finding à evidência capturada (mapa simples em disco)."""

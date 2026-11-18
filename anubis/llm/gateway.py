@@ -25,6 +25,36 @@ class LLMError(RuntimeError):
     """Todos os modelos do pool falharam para esta requisição."""
 
 
+#: Erros do cliente que NÃO devem acionar failover (mesmo resultado em todo modelo)
+#: e que mascarariam um bug se virassem LLMError.
+_NON_RECOVERABLE_BUILTINS: tuple[type[BaseException], ...] = (
+    TypeError,
+    ValueError,
+    KeyError,
+    AttributeError,
+    NameError,
+    ImportError,
+)
+_NON_RECOVERABLE_LITELLM = (
+    "BadRequestError",
+    "AuthenticationError",
+    "PermissionDeniedError",
+    "NotFoundError",
+    "UnprocessableEntityError",
+)
+
+
+def _non_recoverable_errors(litellm_mod: Any) -> tuple[type[BaseException], ...]:
+    """Tupla de exceções que devem ser re-levantadas em vez de acionar failover."""
+    dynamic = tuple(
+        exc
+        for name in _NON_RECOVERABLE_LITELLM
+        if isinstance(exc := getattr(litellm_mod, name, None), type)
+        and issubclass(exc, BaseException)
+    )
+    return _NON_RECOVERABLE_BUILTINS + dynamic
+
+
 @dataclass
 class ToolCall:
     """Pedido de chamada de ferramenta normalizado (estilo OpenAI tool-calls)."""
@@ -88,11 +118,16 @@ class LLMGateway:
         if self.settings.api_base:
             kwargs.setdefault("api_base", self.settings.api_base)
 
+        non_recoverable = _non_recoverable_errors(litellm)
         last_error: Exception | None = None
         for model in self.models:
             try:
                 raw = litellm.completion(model=model, messages=messages, **kwargs)
-            except Exception as exc:  # noqa: BLE001 — failover deliberado para qualquer erro de provedor
+            except non_recoverable:
+                # Erro claramente não-provedor (kwargs inválido, request malformado,
+                # auth): não adianta tentar outro modelo e esconder o bug — propaga.
+                raise
+            except Exception as exc:  # noqa: BLE001 — erro transitório de provedor/rede → failover
                 last_error = exc
                 continue
             response = self._normalize(model, raw)
