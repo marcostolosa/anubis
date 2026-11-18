@@ -20,13 +20,13 @@ Pedido de pentest/auditoria de segurança sobre um alvo autorizado.
 - Sandbox ativo; proxy de evidência de pé.
 
 ## Procedimento
-1. **Recon** — enumerar superfície dentro do escopo (subdomínios, portas, rotas, params).
+1. **Recon** - enumerar superfície dentro do escopo (subdomínios, portas, rotas, params).
    Escreva assets no grafo. Skills: `api-recon`, `bbot-recon`.
-2. **Modelagem** — priorizar alvos por exposição e impacto (threat_model).
-3. **Exploração** — validar cada hipótese com PoC real; capturar evidência no proxy.
+2. **Modelagem** - priorizar alvos por exposição e impacto (threat_model).
+3. **Exploração** - validar cada hipótese com PoC real; capturar evidência no proxy.
    Skills por classe: `owasp-top-10-testing`, `api-security-testing`.
-4. **Pós-exploração** — somente dentro do escopo; documentar alcance.
-5. **Relatório** — consolidar findings com CVSS + OWASP + evidência; exportar.
+4. **Pós-exploração** - somente dentro do escopo; documentar alcance.
+5. **Relatório** - consolidar findings com CVSS + OWASP + evidência; exportar.
 
 ## Evidência a capturar
 Requisição/resposta HTTP verbatim por finding; passos de reprodução; PoC executável.

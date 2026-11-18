@@ -1,4 +1,4 @@
-"""Testes mínimos do esqueleto — garantem que a estrutura importa e é coerente."""
+"""Testes mínimos do esqueleto - garantem que a estrutura importa e é coerente."""
 
 from __future__ import annotations
 

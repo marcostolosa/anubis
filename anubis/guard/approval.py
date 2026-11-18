@@ -1,4 +1,4 @@
-"""Camada ⑥ — approval gate (placeholder da fase 1).
+"""Camada ⑥ - approval gate (placeholder da fase 1).
 
 Decide se um comando sensível pode rodar. A versão completa (regras
 string/regex/argv-prefix, decisor human/rule/model/system) entra na fase 4; por

@@ -1,4 +1,4 @@
-"""Camada ⑤ — modelos do dual-graph (assets + exploration) e findings.
+"""Camada ⑤ - modelos do dual-graph (assets + exploration) e findings.
 
 - asset graph: o que existe (hosts, serviços, endpoints, params, credenciais).
 - exploration graph: o que foi tentado e por quê (intents, resultados, cobertura).

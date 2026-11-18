@@ -1,7 +1,7 @@
-<title>Arquitetura ANUBIS</title>
+<title>Arquitetura 4NUB15</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
-  /* Layout: página de apresentação em camadas — header, figura de arquitetura, blocos de aprovação (infra + LLM) */
+  /* Layout: página de apresentação em camadas - header, figura de arquitetura, blocos de aprovação (infra + LLM) */
   :root{
     --bg:#0c0f14; --panel:#131924; --panel-2:#0f141d; --line:#263142;
     --fg:#e8edf4; --muted:#93a1b5; --faint:#5e6c80;
@@ -49,7 +49,7 @@
   .sec-head h2{font-size:21px}
   .sec-head span{color:var(--faint);font-size:13px}
 
-  /* Mermaid figure — canvas claro fixo (figura impressa) */
+  /* Mermaid figure - canvas claro fixo (figura impressa) */
   figure{margin:0;background:var(--figure);border:1px solid var(--line);border-radius:14px;padding:20px;overflow-x:auto}
   figure .mermaid{min-width:620px}
   figcaption{color:var(--muted);font-size:12.5px;margin-top:12px;font-family:var(--ff-mono)}
@@ -92,8 +92,8 @@
       <circle cx="26" cy="30" r="1.6" fill="var(--bg)"/><circle cx="38" cy="30" r="1.6" fill="var(--bg)"/>
     </svg>
     <div class="brand">
-      <h1>ANUBIS</h1>
-      <p>Orquestrador de agentes de offensive security — pentest · red team · bug bounty</p>
+      <h1>4NUB15</h1>
+      <p>Orquestrador de agentes de offensive security - pentest · red team · bug bounty</p>
     </div>
     <div class="tag">
       <span class="pill">PROPOSTA DE ARQUITETURA</span>
@@ -119,18 +119,18 @@
 %%{init: {'theme':'neutral','flowchart':{'htmlLabels':true,'curve':'basis','nodeSpacing':38,'rankSpacing':46}}}%%
 flowchart TB
   subgraph ENTRADA["① Entrada"]
-    CLI["ANUBIS CLI<br/><i>self-hosted · bug bounty · CI</i>"]
-    CLOUD["ANUBIS Cloud<br/><i>PTaaS multi-tenant</i>"]
+    CLI["4NUB15 CLI<br/><i>self-hosted · bug bounty · CI</i>"]
+    CLOUD["4NUB15 Cloud<br/><i>PTaaS multi-tenant</i>"]
   end
   subgraph ORQ["② Orquestração"]
     PLAN["Orchestrator / Planner<br/><i>decompõe goal em intents</i>"]
     AG["Graph of Agents<br/><i>recon · exploit · post-exploit<br/>reporter · retester</i>"]
   end
-  subgraph LLMLAYER["③ Camada de LLM — APROVAR"]
+  subgraph LLMLAYER["③ Camada de LLM - APROVAR"]
     GW["LiteLLM Gateway<br/><i>pool · rotação · failover · budgets</i>"]
     PROV["Provedores<br/><i>Anthropic · OpenAI · OpenRouter<br/>Bedrock · Vertex · Azure · Ollama local</i>"]
   end
-  subgraph EXEC["④ Execução — sandbox (INFRA)"]
+  subgraph EXEC["④ Execução - sandbox (INFRA)"]
     SBX["Docker + Kali<br/><i>nmap · nuclei · sqlmap · ffuf<br/>httpx · katana · playwright</i>"]
     PROXY["Proxy mitmproxy<br/><i>captura + binding de evidência</i>"]
   end
@@ -138,7 +138,7 @@ flowchart TB
     GRAPH["Dual graph<br/><i>assets + exploration + coverage</i>"]
     DB[("PostgreSQL")]
   end
-  GUARD["⑥ Guard — governança<br/><i>escopo · approval · noise · budget<br/>untrusted boundary · RoE</i>"]
+  GUARD["⑥ Guard - governança<br/><i>escopo · approval · noise · budget<br/>untrusted boundary · RoE</i>"]
   subgraph SAIDA["⑦ Relatórios"]
     REP["Report engine<br/><i>CVSS · OWASP · evidência</i>"]
     OUT["SARIF · MD · JSON · PDF<br/><i>+ SysReptor</i>"]
@@ -175,7 +175,7 @@ flowchart TB
         <div class="k">Bloco 1 · Infra</div>
         <h3>Infraestrutura</h3>
         <ul>
-          <li><span class="dot c2"></span><span><b>Host self-hosted:</b> 1 servidor Linux — baseline sugerido 8 vCPU / 32 GB RAM / 200 GB SSD; Docker + Compose.</span></li>
+          <li><span class="dot c2"></span><span><b>Host self-hosted:</b> 1 servidor Linux - baseline sugerido 8 vCPU / 32 GB RAM / 200 GB SSD; Docker + Compose.</span></li>
           <li><span class="dot c2"></span><span><b>Sandbox:</b> imagem Kali, containers efêmeros por scan (isolamento + descarte).</span></li>
           <li><span class="dot c2"></span><span><b>Dados:</b> PostgreSQL (grafos, cobertura, findings, evidência cifrada em repouso).</span></li>
           <li><span class="dot c2"></span><span><b>Rede:</b> egress controlado, proxy mitmproxy; conectores de rede interna no modo Cloud.</span></li>
@@ -186,7 +186,7 @@ flowchart TB
         <div class="k">Bloco 2 · LLM</div>
         <h3>Camada de LLM</h3>
         <ul>
-          <li><span class="dot"></span><span><b>Gateway LiteLLM:</b> um ponto de integração — troca de provedor/modelo sem reescrever código.</span></li>
+          <li><span class="dot"></span><span><b>Gateway LiteLLM:</b> um ponto de integração - troca de provedor/modelo sem reescrever código.</span></li>
           <li><span class="dot"></span><span><b>Failover &amp; rotação:</b> cai pra outro provedor se um falhar ou estourar rate-limit.</span></li>
           <li><span class="dot"></span><span><b>BYO-key</b> (self-hosted) vs <b>billing centralizado</b> (Cloud PTaaS).</span></li>
           <li><span class="dot"></span><span><b>Controle de custo:</b> teto de token/turno por scan + log de uso; modelos locais (Ollama) p/ tarefas de volume.</span></li>
@@ -197,7 +197,7 @@ flowchart TB
   </section>
 
   <section>
-    <div class="sec-head"><h2>Provedores de LLM suportados</h2><span>mesma API via gateway — decisão reversível</span></div>
+    <div class="sec-head"><h2>Provedores de LLM suportados</h2><span>mesma API via gateway - decisão reversível</span></div>
     <div class="tbl-wrap">
       <table>
         <thead><tr><th>Provedor</th><th>Papel sugerido</th><th>Billing</th><th>Modo</th></tr></thead>
@@ -215,8 +215,8 @@ flowchart TB
   </section>
 
   <div class="note">
-    <b>Pedido ao gestor:</b> aprovar (1) o baseline de infra self-hosted acima, (2) os provedores de LLM e o modo de billing (BYO-key vs centralizado), e (3) um teto de custo por scan para os budgets do gateway. Decisão de provedor é <b>reversível</b> — o gateway isola o código de qualquer fornecedor. Projeto original, open source; nenhum código de terceiros reutilizado.
+    <b>Pedido ao gestor:</b> aprovar (1) o baseline de infra self-hosted acima, (2) os provedores de LLM e o modo de billing (BYO-key vs centralizado), e (3) um teto de custo por scan para os budgets do gateway. Decisão de provedor é <b>reversível</b> - o gateway isola o código de qualquer fornecedor. Projeto original, open source; nenhum código de terceiros reutilizado.
   </div>
 
-  <footer>ANUBIS · uso autorizado apenas — exige RoE/escopo por engajamento · authorized-use only</footer>
+  <footer>4NUB15 · uso autorizado apenas - exige RoE/escopo por engajamento · authorized-use only</footer>
 </div>

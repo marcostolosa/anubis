@@ -1,4 +1,4 @@
-"""Tool `finish` — encerra o trabalho do agente.
+"""Tool `finish` - encerra o trabalho do agente.
 
 Além do resumo, o agente pode anexar os findings que conseguiu *provar* durante a
 tarefa. Cada finding é materializado como :class:`~anubis.graph.models.Finding` no

@@ -1,10 +1,10 @@
-"""Factory de agentes (camada ②) — Graph of Agents.
+"""Factory de agentes (camada ②) - Graph of Agents.
 
 Monta cada agente com seu system prompt (anubis/agents/prompts) e o subconjunto
 de tools do seu papel, ligado ao :class:`~anubis.llm.gateway.LLMGateway`.
 
 Na **fase 1** rodamos um único agente (``orchestrator`` agindo sozinho) com um
-loop agêntico nativo dirigido pelo gateway (ver ``anubis.core.runner``) — assim os
+loop agêntico nativo dirigido pelo gateway (ver ``anubis.core.runner``) - assim os
 budgets e o failover do pool ficam centralizados no gateway. O ``build_agent``
 produz a representação canônica do agente (prompt + tools resolvidas + schemas de
 tool-call). A construção de um ``Agent`` do **openai-agents SDK** (para o paralelismo
@@ -20,7 +20,7 @@ from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-import anubis.tools.builtin  # noqa: F401 — registra as tools builtin no catálogo
+import anubis.tools.builtin  # noqa: F401 - registra as tools builtin no catálogo
 from anubis.agents.roles import Role
 from anubis.llm.gateway import LLMGateway
 from anubis.tools.base import Tool, get_tool

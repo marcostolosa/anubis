@@ -1,4 +1,4 @@
-"""Camada ⑥ — escopo e autorização (RoE).
+"""Camada ⑥ - escopo e autorização (RoE).
 
 Nenhum scan começa sem um escopo válido quando ``settings.require_authorization``.
 O escopo define o denominador de cobertura; assets fora dele não são explorados.
@@ -22,7 +22,7 @@ def _target_host(target: str) -> str:
         host = urlparse(text).hostname
         if host:
             return host
-    # host:port (sem esquema) — mas não quebrar um IPv6 cru
+    # host:port (sem esquema) - mas não quebrar um IPv6 cru
     if ":" in text and text.count(":") == 1:
         text = text.split(":", 1)[0]
     return text
@@ -44,7 +44,7 @@ def _matches(target: str, pattern: str) -> bool:
             net = ipaddress.ip_network(pattern, strict=False)
             return ipaddress.ip_address(host) in net
         except ValueError:
-            pass  # não é CIDR — segue para glob
+            pass  # não é CIDR - segue para glob
 
     # glob (ex.: *.example.com) contra o host e contra o alvo completo
     return fnmatch.fnmatch(host, pattern) or fnmatch.fnmatch(target, pattern)
