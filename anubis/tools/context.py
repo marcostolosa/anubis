@@ -10,6 +10,7 @@ agêntico; as tools o leem via :func:`current_context`.
 from __future__ import annotations
 
 import contextvars
+import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -38,12 +39,17 @@ class ToolContext:
     store: GraphStore | None = None
     runtime: AgentRuntime | None = None
     agent_name: str = "orchestrator"
+    #: Lock que protege ``findings``/``notes`` (compartilhado entre os workers, que
+    #: escrevem nas mesmas listas a partir de threads distintos).
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def add_finding(self, finding: Finding) -> None:
-        self.findings.append(finding)
+        with self.lock:
+            self.findings.append(finding)
 
     def add_note(self, note: str) -> None:
-        self.notes.append(note)
+        with self.lock:
+            self.notes.append(note)
 
 
 _CURRENT: contextvars.ContextVar[ToolContext | None] = contextvars.ContextVar(

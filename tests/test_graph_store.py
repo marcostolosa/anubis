@@ -83,6 +83,17 @@ def test_save_e_load_roundtrip(tmp_path: Path) -> None:
     assert reloaded.coverage_summary()["covered"] == 1
 
 
+def test_save_e_atomico_sem_arquivo_temporario(tmp_path: Path) -> None:
+    store = GraphStore.create(tmp_path, "run-atom", target="http://alvo")
+    store.add_asset(AssetKind.HOST, "10.0.0.1")
+    path = store.save()
+    store.save()  # segunda escrita por cima
+    run_dir = path.parent
+    # o rename atomico nao deixa .tmp para tras
+    assert [p.name for p in run_dir.iterdir()] == ["graph.json"]
+    assert list(run_dir.glob("*.tmp")) == []
+
+
 def test_view_resume_o_estado(tmp_path: Path) -> None:
     store = GraphStore.create(tmp_path, "run6", target="http://alvo")
     store.add_asset(AssetKind.HOST, "10.0.0.1")

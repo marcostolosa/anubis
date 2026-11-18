@@ -212,8 +212,14 @@ class AgentRuntime:
 
     # -- operacoes do planner (tool agents_graph) --------------------------
     def create_agent(self, role: str, task: str, name: str | None = None) -> str:
-        """Despacha um agente especializado para ``task`` e devolve seu nome."""
-        role_enum = _parse_role(role)
+        """Despacha um agente especializado para ``task`` e devolve seu nome.
+
+        Levanta ``ValueError`` se ``role`` nao for um papel de worker valido (o
+        orchestrator nao pode ser despachado como sub-agente).
+        """
+        role_enum = parse_role(role)
+        if role_enum is None:
+            raise ValueError(f"role invalido: {role!r} (use recon|exploit|post_exploit)")
         with self._lock:
             self._counter += 1
             agent_name = name or f"{role_enum.value}-{self._counter}"
@@ -266,28 +272,32 @@ class AgentRuntime:
         outcome: str = "success",
         findings: list[dict[str, Any]] | None = None,
     ) -> int:
-        """Encerra um worker: grava attempt + findings no grafo. Devolve nº de findings."""
+        """Encerra um worker: grava attempt + findings no grafo. Devolve nº de findings.
+
+        Devolve ``-1`` se ``name`` nao for um worker despachado (ex.: o planner
+        chamando ``agent_finish``); nesse caso nada e gravado (sem Attempt espurio).
+        """
         with self._lock:
             spawned = self._agents.get(name)
+        if spawned is None:
+            return -1
         finding_ids: list[str] = []
         for i, raw in enumerate(findings or [], start=1):
             if not isinstance(raw, dict):
                 continue
             finding = build_finding(raw, i)
             self.store.add_finding(finding)
-            self.root_ctx.findings.append(finding)
+            self.root_ctx.add_finding(finding)
             finding_ids.append(finding.id)
-        intent_id = spawned.intent_id if spawned is not None else None
         self.store.record_attempt(
             agent=name,
-            intent_id=intent_id,
+            intent_id=spawned.intent_id,
             summary=summary,
             outcome=outcome,
             finding_ids=finding_ids,
         )
-        if spawned is not None:
-            spawned.summary = summary
-            spawned._finished.set()
+        spawned.summary = summary
+        spawned._finished.set()
         return len(finding_ids)
 
     def view(self) -> str:
@@ -326,6 +336,7 @@ class AgentRuntime:
             store=self.store,
             runtime=self,
             agent_name=spawned.name,
+            lock=self.root_ctx.lock,  # mesmo lock do root: appends thread-safe
         )
         token = set_context(worker_ctx)
         if spawned.intent_id is not None:
@@ -358,14 +369,31 @@ class AgentRuntime:
 
 
 def _finalize_worker(store: GraphStore, spawned: SpawnedAgent) -> None:
-    if spawned._stop.is_set() and not spawned._finished.is_set():
+    # Encerrou corretamente via agent_finish: o Attempt ja foi gravado la.
+    if spawned._finished.is_set():
+        spawned.status = "done"
+        if spawned.intent_id is not None:
+            store.update_intent(spawned.intent_id, status=IntentStatus.DONE)
+        return
+    # Parada solicitada antes de encerrar.
+    if spawned._stop.is_set():
         spawned.status = "stopped"
         if spawned.intent_id is not None:
             store.update_intent(spawned.intent_id, status=IntentStatus.SKIPPED)
         return
-    spawned.status = "done"
+    # Terminou o loop sem agent_finish (estourou turn_budget ou nao agiu): registra um
+    # Attempt inconclusive e marca o intent FAILED, para nao superestimar a cobertura.
+    spawned.status = "incomplete"
+    if not spawned.summary:
+        spawned.summary = "encerrou sem agent_finish (budget esgotado ou sem acao)"
+    store.record_attempt(
+        agent=spawned.name,
+        intent_id=spawned.intent_id,
+        summary=spawned.summary,
+        outcome="inconclusive",
+    )
     if spawned.intent_id is not None:
-        store.update_intent(spawned.intent_id, status=IntentStatus.DONE)
+        store.update_intent(spawned.intent_id, status=IntentStatus.FAILED)
 
 
 def _worker_goal(spawned: SpawnedAgent) -> str:
@@ -380,12 +408,20 @@ def _worker_goal(spawned: SpawnedAgent) -> str:
     )
 
 
-def _parse_role(value: str) -> Role:
+#: Papeis que podem ser despachados como worker (o orchestrator nunca).
+SPAWNABLE_ROLES: frozenset[Role] = frozenset(
+    {Role.RECON, Role.EXPLOIT, Role.POST_EXPLOIT, Role.REPORTER, Role.RETESTER}
+)
+
+
+def parse_role(value: str) -> Role | None:
+    """Converte ``value`` num papel de worker valido, ou ``None`` se invalido."""
     text = str(value).strip().lower().replace("-", "_")
     try:
-        return Role(text)
+        role = Role(text)
     except ValueError:
-        return Role.RECON
+        return None
+    return role if role in SPAWNABLE_ROLES else None
 
 
 def role_tools(role: Role) -> tuple[str, ...]:

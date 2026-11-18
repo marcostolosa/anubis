@@ -16,6 +16,7 @@ agentes do Graph of Agents rodam em paralelo e escrevem aqui).
 
 from __future__ import annotations
 
+import os
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -81,10 +82,17 @@ class GraphStore:
         return cls(path=path, graph=graph)
 
     def save(self) -> Path:
-        """Escreve o estado atual em ``self.path`` (JSON) e devolve o caminho."""
+        """Escreve o estado atual em ``self.path`` (JSON) e devolve o caminho.
+
+        Escrita atomica: grava num temporario no mesmo diretorio e faz ``os.replace``
+        (rename atomico), para nao corromper ``graph.json`` se o processo cair no meio.
+        """
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(self.graph.model_dump_json(indent=2), encoding="utf-8")
+            payload = self.graph.model_dump_json(indent=2)
+            tmp = self.path.with_name(f"{self.path.name}.{uuid.uuid4().hex[:8]}.tmp")
+            tmp.write_text(payload, encoding="utf-8")
+            os.replace(tmp, self.path)
             return self.path
 
     # -- asset graph -------------------------------------------------------

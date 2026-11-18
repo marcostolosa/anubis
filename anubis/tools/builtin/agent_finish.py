@@ -31,6 +31,11 @@ def agent_finish(
         n = runtime.finish_agent(
             ctx.agent_name, summary=summary, outcome=outcome, findings=findings
         )
+        if n < 0:
+            return (
+                f"[agent_finish] {ctx.agent_name} nao e um sub-agente despachado; "
+                "nada registrado."
+            )
         return f"[agent_finish] {summary.strip()} (outcome={outcome}, findings={n})"
 
     # Fallback single-agent: sem runtime, registra findings direto no contexto.

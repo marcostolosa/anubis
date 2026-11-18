@@ -104,3 +104,64 @@ def test_tool_agents_graph_sem_runtime() -> None:
         assert "runtime indisponivel" in out
     finally:
         reset_context(token)
+
+
+def test_create_agent_role_invalido_nao_despacha(_runtime) -> None:
+    runtime, store, _root = _runtime
+    with pytest.raises(ValueError, match="role invalido"):
+        runtime.create_agent("ninja", "fazer algo")
+    # orchestrator tambem nao pode ser despachado como worker
+    with pytest.raises(ValueError, match="role invalido"):
+        runtime.create_agent("orchestrator", "planejar")
+    assert store.graph.intents == {}  # nada despachado
+
+
+def test_tool_create_agent_so_pelo_orchestrator(_runtime) -> None:
+    runtime, _store, root_ctx = _runtime
+    worker_ctx = ToolContext(store=root_ctx.store, runtime=runtime, agent_name="recon-1")
+    token = set_context(worker_ctx)
+    try:
+        out = agents_graph(operation="create_agent", role="recon", task="x")
+        assert "apenas o orchestrator" in out
+    finally:
+        reset_context(token)
+    runtime.shutdown()
+
+
+def test_finish_agent_chamador_nao_despachado_nao_grava_attempt(_runtime) -> None:
+    runtime, store, _root = _runtime
+    n = runtime.finish_agent("orchestrator", summary="x", outcome="success")
+    assert n == -1
+    assert store.graph.attempts == []
+
+
+def test_worker_sem_agent_finish_marca_intent_failed(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # loop que NAO chama agent_finish (simula estouro de budget / sem acao)
+    def loop_sem_finish(agent, goal, settings, *, llm_lock=None, should_stop=None, inbox=None):
+        return 0
+
+    monkeypatch.setattr(orchestration, "run_agent_loop", loop_sem_finish)
+    store = GraphStore.create(tmp_path, "run-nf", target="http://alvo")
+    root_ctx = ToolContext(store=store, agent_name="orchestrator")
+    settings = Settings(require_authorization=False)
+    runtime = AgentRuntime(
+        gateway=LLMGateway(settings.llm),
+        settings=settings,
+        scope_text="(lab)",
+        store=store,
+        root_ctx=root_ctx,
+        max_workers=1,
+    )
+    root_ctx.runtime = runtime
+    runtime.create_agent("recon", "enumerar")
+    done = runtime.wait_for()
+    runtime.shutdown()
+
+    assert done[0].status == "incomplete"
+    intent = store.graph.intents[done[0].intent_id]
+    assert intent.status.value == "failed"
+    # um Attempt inconclusive foi registrado (nao superestima cobertura)
+    assert len(store.graph.attempts) == 1
+    assert store.graph.attempts[0].outcome is AttemptOutcome.INCONCLUSIVE

@@ -43,9 +43,14 @@ def agents_graph(
 
     op = operation.strip().lower()
     if op == "create_agent":
+        if ctx.agent_name != "orchestrator":
+            return "[agents_graph] apenas o orchestrator pode criar agentes."
         if not task:
             return "[agents_graph] create_agent exige 'task'."
-        agent_name = runtime.create_agent(role, task, name or None)
+        try:
+            agent_name = runtime.create_agent(role, task, name or None)
+        except ValueError as exc:
+            return f"[agents_graph] {exc}"
         return f"[agents_graph] agente criado: {agent_name} ({role})"
     if op == "send_message_to_agent":
         if not name or not message:
@@ -69,6 +74,11 @@ def agents_graph(
         n = runtime.finish_agent(
             ctx.agent_name, summary=summary, outcome=outcome, findings=findings
         )
+        if n < 0:
+            return (
+                f"[agents_graph] {ctx.agent_name} nao e um sub-agente despachado; "
+                "o orchestrator deve usar `finish`."
+            )
         return f"[agents_graph] agente {ctx.agent_name} encerrado (findings: {n})"
     return (
         f"[agents_graph] operation desconhecida: {operation!r} (use create_agent|"
