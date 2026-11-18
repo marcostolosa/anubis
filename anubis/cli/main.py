@@ -110,6 +110,43 @@ def skills() -> None:
         console.print(f"  - [cyan]{skill.name}[/]: {skill.description}")
 
 
+@app.command()
+def report(
+    run: Path = typer.Option(
+        ..., "--run", "-r", help="graph.json do run (ou diretório do run)."
+    ),
+    fmt: str = typer.Option("md", "--format", "-f", help="sarif | md | json | csv | pdf."),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="Arquivo de saída (padrão: stdout para texto)."
+    ),
+) -> None:
+    """Exporta os findings de um run no formato pedido."""
+    from anubis.graph.store import GraphStore
+    from anubis.report.engine import EXPORT_FORMATS, export
+
+    if fmt not in EXPORT_FORMATS:
+        console.print(f"[red]formato inválido[/]: {fmt} (use um de {', '.join(EXPORT_FORMATS)})")
+        raise typer.Exit(code=2)
+
+    graph_path = run / "graph.json" if run.is_dir() else run
+    if not graph_path.exists():
+        console.print(f"[red]run não encontrado[/]: {graph_path}")
+        raise typer.Exit(code=2)
+
+    store = GraphStore.load(graph_path)
+    findings = list(store.graph.findings.values())
+    data = export(findings, fmt)
+
+    if out is not None:
+        out.write_bytes(data)
+        console.print(f"[green]relatório escrito[/]: {out} ({len(findings)} finding(s), {fmt}).")
+        return
+    if fmt == "pdf":
+        console.print("[yellow]pdf é binário[/]: use --out para gravar em arquivo.")
+        raise typer.Exit(code=2)
+    console.print(data.decode("utf-8"))
+
+
 def _not_implemented(cmd: str) -> int:
     console.print(f"[red]`anubis {cmd}` ainda não implementado[/] (ver INSTRUCTIONS.md).")
     return 2
