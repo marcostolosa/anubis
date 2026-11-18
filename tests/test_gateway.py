@@ -51,6 +51,21 @@ def test_todos_os_modelos_falham_levanta_llmerror(monkeypatch: pytest.MonkeyPatc
         gw.complete([{"role": "user", "content": "oi"}])
 
 
+def test_erro_nao_recuperavel_propaga_sem_failover(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def fake_completion(model: str, messages, **kwargs):
+        calls.append(model)
+        raise TypeError("kwarg inválido")  # bug do chamador, não erro de provedor
+
+    monkeypatch.setattr(litellm, "completion", fake_completion)
+    gw = LLMGateway(LLMSettings(model="prov/m1", fallback_models=["prov/m2"]))
+
+    with pytest.raises(TypeError):
+        gw.complete([{"role": "user", "content": "oi"}])
+    assert calls == ["prov/m1"]  # não tentou o fallback (não mascarou o bug)
+
+
 def test_tokens_acumulam_entre_chamadas(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(litellm, "completion", lambda model, messages, **k: _fake_response())
     gw = LLMGateway(LLMSettings(model="prov/m1", token_budget=10_000))

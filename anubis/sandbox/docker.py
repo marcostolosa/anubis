@@ -9,6 +9,7 @@ preguiçoso para que o módulo importe mesmo sem o pacote instalado.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -75,24 +76,39 @@ class Sandbox:
     def exec(self, command: str, timeout: int = 120) -> ExecResult:
         """Executa ``command`` dentro do container e devolve stdout/stderr.
 
-        O comando roda via ``/bin/sh -c`` para suportar pipes/redirecionamentos.
+        O comando roda via ``/bin/sh -c`` sob o ``timeout(1)`` do coreutils, que
+        MATA o processo no container ao estourar (exit 124). Como ``exec_run`` do
+        docker SDK não tem timeout próprio, a chamada roda numa thread com um
+        backstop (``join``) para que uma chamada travada nunca pendure o scan.
         """
         if self._container is None:
             raise SandboxError("sandbox não iniciado — chame start() antes de exec().")
 
-        try:
-            exit_code, output = self._container.exec_run(
-                cmd=["/bin/sh", "-c", command],
-                demux=True,
-                tty=False,
-            )
-        except Exception as exc:  # noqa: BLE001
-            raise SandboxError(f"falha ao executar no sandbox: {exc}") from exc
+        wrapped = ["timeout", "--signal=KILL", str(int(timeout)), "/bin/sh", "-c", command]
+        box: dict[str, Any] = {}
 
+        def _run() -> None:
+            try:
+                code, output = self._container.exec_run(cmd=wrapped, demux=True, tty=False)
+                box["code"], box["output"] = code, output
+            except Exception as exc:  # noqa: BLE001 — propagado como SandboxError na thread chamadora
+                box["error"] = exc
+
+        worker = threading.Thread(target=_run, daemon=True)
+        worker.start()
+        worker.join(timeout + 10)  # backstop: protege contra a própria chamada do SDK travar
+        if worker.is_alive():
+            return ExecResult(
+                exit_code=124, stdout="", stderr=f"[timeout] comando excedeu {timeout}s"
+            )
+        if "error" in box:
+            raise SandboxError(f"falha ao executar no sandbox: {box['error']}")
+
+        output = box.get("output")
         stdout_b, stderr_b = output if isinstance(output, tuple) else (output, None)
         stdout = stdout_b.decode("utf-8", "replace") if stdout_b else ""
         stderr = stderr_b.decode("utf-8", "replace") if stderr_b else ""
-        return ExecResult(exit_code=int(exit_code or 0), stdout=stdout, stderr=stderr)
+        return ExecResult(exit_code=int(box.get("code") or 0), stdout=stdout, stderr=stderr)
 
     def stop(self) -> None:
         """Para e descarta o container se ``ephemeral``; senão apenas para."""

@@ -11,7 +11,14 @@ from typer.testing import CliRunner
 
 from anubis.config.settings import Settings
 from anubis.core import runner
-from anubis.core.runner import EXIT_FINDINGS, EXIT_OK, EXIT_REFUSED, ScanRequest, execute_scan
+from anubis.core.runner import (
+    EXIT_ERROR,
+    EXIT_FINDINGS,
+    EXIT_OK,
+    EXIT_REFUSED,
+    ScanRequest,
+    execute_scan,
+)
 from anubis.sandbox.docker import ExecResult
 
 
@@ -122,6 +129,21 @@ def test_scan_sem_findings_exit_zero(monkeypatch: pytest.MonkeyPatch, _patch_io)
 
     assert result.findings == []
     assert result.exit_code == EXIT_OK
+
+
+def test_scan_erro_inesperado_vira_exit_error(
+    monkeypatch: pytest.MonkeyPatch, _patch_io
+) -> None:
+    def fake(model, messages, **k):
+        raise TypeError("kwarg inválido")  # erro não-recuperável do gateway
+
+    monkeypatch.setattr(litellm, "completion", fake)
+    settings = Settings(require_authorization=False)
+    result = execute_scan(ScanRequest(target="http://x.local"), settings=settings)
+
+    assert result.exit_code == EXIT_ERROR
+    assert result.refused_reason
+    assert _patch_io["sb"].stopped  # teardown aconteceu mesmo com erro
 
 
 def test_scan_recusa_sem_autorizacao(_patch_io) -> None:

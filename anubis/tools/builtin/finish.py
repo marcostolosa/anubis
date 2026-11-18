@@ -7,6 +7,7 @@ contexto do scan (o recorder dedicado/`finding_recorder` entra em fases futuras)
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from anubis.graph.models import Finding, Severity, VerificationStatus
@@ -27,7 +28,7 @@ def finish(summary: str, findings: list[dict[str, Any]] | None = None) -> str:
         severity = Severity(sev) if sev in _VALID_SEVERITIES else Severity.INFO
         ctx.add_finding(
             Finding(
-                id=str(raw.get("id") or f"F-{len(ctx.findings) + 1}"),
+                id=str(raw.get("id") or f"F-{uuid.uuid4().hex[:8]}"),
                 title=str(raw.get("title") or f"finding {i}"),
                 severity=severity,
                 cvss=raw.get("cvss"),
