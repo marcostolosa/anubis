@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -22,7 +23,7 @@ class Skill:
     body: str
 
 
-def _parse(md: str) -> tuple[dict, str]:
+def _parse(md: str) -> tuple[dict[str, Any], str]:
     """Separa frontmatter YAML (entre '---') do corpo."""
     if md.startswith("---"):
         _, fm, body = md.split("---", 2)
