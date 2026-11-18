@@ -99,8 +99,15 @@ def view(run: str = typer.Argument(None, help="Nome do run a visualizar.")) -> N
 @app.command()
 def skills() -> None:
     """Lista as skills disponíveis."""
-    # TODO(fase 3): from anubis.skills.loader import list_skills
-    raise typer.Exit(code=_not_implemented("skills"))
+    from anubis.skills.loader import list_skills
+
+    found = list_skills()
+    if not found:
+        console.print("[yellow]nenhuma skill encontrada[/] em anubis/skills/.")
+        return
+    console.print(f"[bold]{len(found)} skill(s) disponível(is):[/]")
+    for skill in found:
+        console.print(f"  - [cyan]{skill.name}[/]: {skill.description}")
 
 
 def _not_implemented(cmd: str) -> int:
