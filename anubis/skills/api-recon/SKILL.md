@@ -17,7 +17,7 @@ Alvo com APIs ou SPA que conversa com um backend. Alimenta a exploracao
 (`api-security-testing`, `owasp-top-10-testing`) com rotas, parametros e as
 fronteiras de autorizacao ja mapeadas.
 
-## Pre-requisitos / escopo
+## Pré-requisitos / escopo
 - Escopo com hosts/dominios de API in-scope.
 - Quando houver auth: um conjunto de credenciais por papel (anonimo, usuario,
   privilegiado) para percorrer os tres gates.
@@ -41,17 +41,17 @@ fronteiras de autorizacao ja mapeadas.
    token de usuario comum e com token privilegiado. O delta entre os gates revela
    rotas que vazam por falta de checagem de autorizacao.
 
-## Scripts de referencia
+## Scripts de referência
 - JS e rotas: `katana`, `js-beautify`, `retire.js`, extractores de source map.
 - Parametros e fuzzing de caminho: `arjun`, `ffuf`.
 - Spec e replay: importadores de OpenAPI/Postman; `mitmproxy` para runtime.
 
-## Evidencia a capturar
+## Evidência a capturar
 O inventario de rotas com metodo, parametros e origem (estatica/runtime/spec); a
 arvore de permissoes por papel; e, por rota sensivel, a requisicao/resposta que
 mostra o comportamento em cada gate de auth.
 
-## Saida esperada
+## Saída esperada
 Mapa de rotas e arvore de permissoes no grafo, com a classificacao
 documentada/shadow/zombie e as diferencas entre os tres gates destacadas como
 pontos de ataque para a fase de exploracao.

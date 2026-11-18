@@ -6,7 +6,7 @@ corpo Markdown), carregados sob demanda para o contexto do agente (tool `load_sk
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,17 @@ class Skill:
     description: str
     path: Path
     body: str
+    category: str = ""
+    license: str = "Apache-2.0"
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def family(self) -> str:
+        """Família = primeiro diretório sob ``skills/`` (vuln, tooling, cloud, ...)."""
+        try:
+            return self.path.parent.relative_to(SKILLS_DIR).parts[0]
+        except (ValueError, IndexError):
+            return ""
 
 
 def _parse(md: str) -> tuple[dict[str, Any], str]:
@@ -32,19 +43,35 @@ def _parse(md: str) -> tuple[dict[str, Any], str]:
 
 
 def list_skills() -> list[Skill]:
-    """Descobre todas as skills no diretório."""
+    """Descobre todas as skills no diretório.
+
+    Aceita os dois layouts: plano (``skills/<nome>/SKILL.md``) e agrupado por
+    família (``skills/<família>/<nome>/SKILL.md``).
+    """
     out: list[Skill] = []
-    for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md")):
+    for skill_md in sorted(SKILLS_DIR.rglob("SKILL.md")):
         meta, body = _parse(skill_md.read_text(encoding="utf-8"))
+        metadata = meta.get("metadata") or {}
         out.append(
             Skill(
                 name=meta.get("name", skill_md.parent.name),
                 description=meta.get("description", ""),
                 path=skill_md,
                 body=body,
+                category=str(metadata.get("category", meta.get("category", ""))),
+                license=str(meta.get("license", "Apache-2.0")),
+                metadata=metadata,
             )
         )
     return out
+
+
+def families() -> dict[str, list[Skill]]:
+    """Skills agrupadas pela família (diretório de primeiro nível)."""
+    grouped: dict[str, list[Skill]] = {}
+    for skill in list_skills():
+        grouped.setdefault(skill.family, []).append(skill)
+    return grouped
 
 
 def load_skill(name: str) -> Skill:

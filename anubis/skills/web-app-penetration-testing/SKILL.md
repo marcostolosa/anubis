@@ -16,7 +16,7 @@ metadata:
 Pedido de pentest sobre uma aplicacao web autorizada. Complementa a skill
 `penetration-testing` (fluxo-mae) com o detalhe do dominio web.
 
-## Pre-requisitos / escopo
+## Pré-requisitos / escopo
 - Escopo carregado: dominios/subdominios in-scope, credenciais de teste por papel,
   janela de testes e autorizacao assinada.
 - Sandbox ativo e proxy de evidencia de pe para gravar requisicao/resposta.
@@ -46,17 +46,17 @@ Pedido de pentest sobre uma aplicacao web autorizada. Complementa a skill
 8. **Confirmacao.** Reproduza cada hipotese confirmada de forma deterministica e
    anexe a evidencia antes de registrar o finding.
 
-## Scripts de referencia
+## Scripts de referência
 - Crawling e descoberta: `katana`, `gospider`, `hakrawler`, `ffuf`, `arjun`.
 - Scanners de apoio (sinal, nao prova): `nuclei`, `dalfox`, `sqlmap`, `wapiti`.
 - Proxy e replay: `mitmproxy` para gravar e reenviar requisicoes com mutacao.
 
-## Evidencia a capturar
+## Evidência a capturar
 Requisicao e resposta HTTP verbatim por finding, incluindo headers e corpo; os
 passos minimos de reproducao; a sessao ou conta usada; e, quando aplicavel, o
 PoC executavel ou a payload exata. Vincule a evidencia ao finding no grafo.
 
-## Saida esperada
+## Saída esperada
 Lista de findings verificados (status `verified` ou `reproducible`), cada um com
 severidade, CVSS, classificacao OWASP e evidencia vinculada. A superficie
 coberta e as lacunas conhecidas ficam registradas no coverage ledger.

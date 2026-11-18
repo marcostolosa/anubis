@@ -10,7 +10,6 @@ o agente poder se corrigir no proprio loop.
 from __future__ import annotations
 
 from anubis.skills.loader import list_skills
-from anubis.skills.loader import load_skill as _load_skill
 from anubis.tools.base import tool
 
 
@@ -20,9 +19,9 @@ from anubis.tools.base import tool
 )
 def load_skill(name: str) -> str:
     key = name.strip()
-    try:
-        skill = _load_skill(key)
-    except KeyError:
-        available = ", ".join(s.name for s in list_skills()) or "(nenhuma)"
-        return f"[load_skill] skill {key!r} nao encontrada. Disponiveis: {available}."
-    return f"[load_skill] {skill.name} - {skill.description}\n\n{skill.body}"
+    skills = list_skills()  # varredura unica: serve tanto a busca quanto o fallback
+    for skill in skills:
+        if skill.name == key:
+            return f"[load_skill] {skill.name} - {skill.description}\n\n{skill.body}"
+    available = ", ".join(s.name for s in skills) or "(nenhuma)"
+    return f"[load_skill] skill {key!r} nao encontrada. Disponiveis: {available}."

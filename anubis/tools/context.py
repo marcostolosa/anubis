@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from anubis.guard.approval import Policy
     from anubis.guard.budget import ScanBudget
     from anubis.guard.noise import NoiseGuard
+    from anubis.guard.scope import Scope
     from anubis.proxy.recorder import Recorder
     from anubis.sandbox.docker import Sandbox
 
@@ -46,6 +47,11 @@ class ToolContext:
     approval_policy: Policy | None = None
     noise: NoiseGuard | None = None
     budget: ScanBudget | None = None
+    #: Escopo/RoE do engajamento. Quando presente, o tool ``shell`` barra comando
+    #: cujo destino esteja fora (ver ``anubis.guard.target_gate``).
+    scope: Scope | None = None
+    #: Liga o target gate por comando (default ligado; desligável para lab).
+    target_gate: bool = True
     #: Lock que protege ``findings``/``notes`` (compartilhado entre os workers, que
     #: escrevem nas mesmas listas a partir de threads distintos).
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
