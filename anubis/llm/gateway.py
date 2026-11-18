@@ -4,8 +4,9 @@ Um único ponto de integração: todo o resto do ANUBIS fala com `LLMGateway`,
 nunca com um SDK de provedor direto. Isso torna a escolha de provedor/modelo
 reversível (decisão que o gestor aprova) e habilita pool + rotação + failover.
 
-Skeleton: a interface está desenhada; a chamada real ao LiteLLM e a contabilidade
-de budget entram na fase 0/1 (ver INSTRUCTIONS.md).
+A chamada real usa ``litellm.completion`` (sintaxe OpenAI, agnóstica de provedor).
+O ``litellm`` é importado de forma preguiçosa dentro de ``complete`` para que o
+módulo importe mesmo sem o pacote instalado (facilita testes e o esqueleto).
 """
 
 from __future__ import annotations
@@ -16,6 +17,53 @@ from typing import Any
 from anubis.config.settings import LLMSettings
 
 
+class BudgetExceededError(RuntimeError):
+    """Lançada quando o teto de tokens do scan foi atingido (ver anubis.guard)."""
+
+
+class LLMError(RuntimeError):
+    """Todos os modelos do pool falharam para esta requisição."""
+
+
+#: Erros do cliente que NÃO devem acionar failover (mesmo resultado em todo modelo)
+#: e que mascarariam um bug se virassem LLMError.
+_NON_RECOVERABLE_BUILTINS: tuple[type[BaseException], ...] = (
+    TypeError,
+    ValueError,
+    KeyError,
+    AttributeError,
+    NameError,
+    ImportError,
+)
+_NON_RECOVERABLE_LITELLM = (
+    "BadRequestError",
+    "AuthenticationError",
+    "PermissionDeniedError",
+    "NotFoundError",
+    "UnprocessableEntityError",
+)
+
+
+def _non_recoverable_errors(litellm_mod: Any) -> tuple[type[BaseException], ...]:
+    """Tupla de exceções que devem ser re-levantadas em vez de acionar failover."""
+    dynamic = tuple(
+        exc
+        for name in _NON_RECOVERABLE_LITELLM
+        if isinstance(exc := getattr(litellm_mod, name, None), type)
+        and issubclass(exc, BaseException)
+    )
+    return _NON_RECOVERABLE_BUILTINS + dynamic
+
+
+@dataclass
+class ToolCall:
+    """Pedido de chamada de ferramenta normalizado (estilo OpenAI tool-calls)."""
+
+    id: str
+    name: str
+    arguments: str  # JSON bruto como string, decodificado por quem executa
+
+
 @dataclass
 class LLMResponse:
     """Resposta normalizada, agnóstica de provedor."""
@@ -24,7 +72,12 @@ class LLMResponse:
     model: str
     input_tokens: int = 0
     output_tokens: int = 0
+    tool_calls: list[ToolCall] = field(default_factory=list)
     raw: Any = None
+
+    @property
+    def total_tokens(self) -> int:
+        return self.input_tokens + self.output_tokens
 
 
 @dataclass
@@ -32,6 +85,8 @@ class LLMGateway:
     """Fachada sobre o LiteLLM com pool/failover e budget.
 
     Ordem de tentativa: ``settings.model`` e depois cada ``settings.fallback_models``.
+    Um erro de provedor (rate-limit, indisponibilidade, etc.) em um modelo faz o
+    gateway cair para o próximo. Se todos falharem, levanta :class:`LLMError`.
     """
 
     settings: LLMSettings
@@ -41,16 +96,84 @@ class LLMGateway:
     def models(self) -> list[str]:
         return [self.settings.model, *self.settings.fallback_models]
 
-    def complete(self, messages: list[dict[str, str]], **kwargs: Any) -> LLMResponse:
+    @property
+    def spent_tokens(self) -> int:
+        return self._spent_tokens
+
+    def complete(self, messages: list[dict[str, Any]], **kwargs: Any) -> LLMResponse:
         """Completa um prompt tentando os modelos em ordem, com failover.
 
-        TODO(fase 1):
-          - importar litellm e chamar ``litellm.completion(model=..., messages=...)``
-          - capturar rate-limit/erros de provedor e cair para o próximo modelo
-          - somar tokens em ``_spent_tokens`` e respeitar ``settings.token_budget``
-          - registrar uso (anubis.llm.recording) para custo por scan
+        - importa ``litellm`` e chama ``litellm.completion(model=..., messages=...)``;
+        - captura rate-limit/erros de provedor e cai para o próximo modelo;
+        - soma tokens em ``_spent_tokens`` e respeita ``settings.token_budget``;
+        - normaliza para :class:`LLMResponse` (conteúdo + tool-calls + uso).
         """
-        raise NotImplementedError("LLMGateway.complete — skeleton (fase 1).")
+        if self.budget_exceeded():
+            raise BudgetExceededError(
+                f"token budget atingido: {self._spent_tokens} >= {self.settings.token_budget}"
+            )
+
+        import litellm  # import preguiçoso: módulo importa sem o pacote
+
+        if self.settings.api_base:
+            kwargs.setdefault("api_base", self.settings.api_base)
+
+        non_recoverable = _non_recoverable_errors(litellm)
+        last_error: Exception | None = None
+        for model in self.models:
+            try:
+                raw = litellm.completion(model=model, messages=messages, **kwargs)
+            except non_recoverable:
+                # Erro claramente não-provedor (kwargs inválido, request malformado,
+                # auth): não adianta tentar outro modelo e esconder o bug — propaga.
+                raise
+            except Exception as exc:  # noqa: BLE001 — erro transitório de provedor/rede → failover
+                last_error = exc
+                continue
+            response = self._normalize(model, raw)
+            self._spent_tokens += response.total_tokens
+            return response
+
+        raise LLMError(
+            f"todos os modelos falharam ({', '.join(self.models)}): {last_error}"
+        ) from last_error
+
+    @staticmethod
+    def _normalize(model: str, raw: Any) -> LLMResponse:
+        """Converte a resposta do LiteLLM (estilo OpenAI) em :class:`LLMResponse`."""
+        content = ""
+        tool_calls: list[ToolCall] = []
+        try:
+            message = raw.choices[0].message
+            content = getattr(message, "content", None) or ""
+            raw_tool_calls = getattr(message, "tool_calls", None) or []
+            for call in raw_tool_calls:
+                fn = getattr(call, "function", None)
+                tool_calls.append(
+                    ToolCall(
+                        id=getattr(call, "id", "") or "",
+                        name=getattr(fn, "name", "") or "",
+                        arguments=getattr(fn, "arguments", "") or "{}",
+                    )
+                )
+        except (AttributeError, IndexError, TypeError):
+            content = ""
+
+        input_tokens = 0
+        output_tokens = 0
+        usage = getattr(raw, "usage", None)
+        if usage is not None:
+            input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+            output_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+
+        return LLMResponse(
+            content=content,
+            model=model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            tool_calls=tool_calls,
+            raw=raw,
+        )
 
     def budget_exceeded(self) -> bool:
         return self._spent_tokens >= self.settings.token_budget
