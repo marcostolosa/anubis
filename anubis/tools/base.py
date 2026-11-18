@@ -6,12 +6,13 @@ o subconjunto do seu papel (anubis.agents.roles.ROLE_TOOLS).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Protocol
 
-
-class ToolFn(Protocol):
-    def __call__(self, **kwargs: object) -> str: ...
+#: Uma tool é qualquer callable que devolve uma string (a saída para o agente).
+#: A assinatura concreta varia por tool (ver anubis.tools.builtin); o loop resolve
+#: os argumentos a partir do schema de cada tool.
+type ToolFn = Callable[..., str]
 
 
 @dataclass

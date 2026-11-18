@@ -40,16 +40,45 @@ def _root(
 
 @app.command()
 def scan(
-    target: str = typer.Option(..., "--target", "-t", help="Alvo: dir, repo, URL, IP, OpenAPI/Postman."),
-    scope: Path = typer.Option(None, "--scope", help="Arquivo de escopo/RoE (YAML). Obrigatório fora de lab."),
+    target: str = typer.Option(
+        ..., "--target", "-t", help="Alvo: dir, repo, URL, IP, OpenAPI/Postman."
+    ),
+    scope: Path = typer.Option(
+        None, "--scope", help="Arquivo de escopo/RoE (YAML). Obrigatório fora de lab."
+    ),
     scan_mode: str = typer.Option("balanced", "--scan-mode", help="quick | balanced | deep."),
-    non_interactive: bool = typer.Option(False, "-n", "--non-interactive", help="Headless; exit!=0 se achar vuln."),
+    non_interactive: bool = typer.Option(
+        False, "-n", "--non-interactive", help="Headless; exit!=0 se achar vuln."
+    ),
 ) -> None:
     """Roda uma varredura contra um alvo autorizado."""
-    console.print(f"[yellow]⚠ uso autorizado apenas[/] — alvo: [bold]{target}[/] · modo: {scan_mode}")
-    # TODO(fase 1): from anubis.core.runner import run_scan; run_scan(...)
-    # TODO(fase 4): recusar o alvo se `scope`/RoE ausente ou fora de escopo (anubis.guard).
-    raise typer.Exit(code=_not_implemented("scan"))
+    from anubis.core.runner import EXIT_FINDINGS, EXIT_REFUSED, ScanRequest, execute_scan
+
+    console.print(f"[yellow]\\[!] uso autorizado apenas[/] - alvo: [bold]{target}[/]")
+    result = execute_scan(
+        ScanRequest(
+            target=target,
+            scope_file=scope,
+            scan_mode=scan_mode,
+            non_interactive=non_interactive,
+        )
+    )
+
+    if result.exit_code == EXIT_REFUSED:
+        console.print(f"[red]scan recusado[/] — {result.refused_reason}")
+        raise typer.Exit(code=result.exit_code)
+
+    n = len(result.findings)
+    if n:
+        console.print(f"[bold red]{n} finding(s)[/] em {result.turns} turno(s):")
+        for f in result.findings:
+            console.print(f"  - \\[{f.severity.value}] {f.title} (id={f.id})")
+    else:
+        console.print(f"[green]sem findings[/] em {result.turns} turno(s).")
+
+    if result.exit_code == EXIT_FINDINGS:
+        console.print("[yellow]exit!=0[/] (modo -n: findings presentes).")
+    raise typer.Exit(code=result.exit_code)
 
 
 @app.command()
@@ -67,7 +96,7 @@ def skills() -> None:
 
 
 def _not_implemented(cmd: str) -> int:
-    console.print(f"[red]`anubis {cmd}` ainda não implementado[/] — skeleton (ver INSTRUCTIONS.md).")
+    console.print(f"[red]`anubis {cmd}` ainda não implementado[/] (ver INSTRUCTIONS.md).")
     return 2
 
 
