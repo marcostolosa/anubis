@@ -6,6 +6,11 @@
 
 `Apache-2.0` · `Python 3.12+` · uso autorizado apenas
 
+[![CI](https://github.com/marcostolosa/anubis/actions/workflows/ci.yml/badge.svg)](https://github.com/marcostolosa/anubis/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
+![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)
+
 </div>
 
 > **SECURITY TOOL - AUTHORIZED USE ONLY.** O 4NUB15 só pode ser usado contra
