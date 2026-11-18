@@ -43,6 +43,22 @@ class SandboxSettings(BaseSettings):
     ephemeral: bool = Field(True, description="Descartar o container ao fim do scan.")
 
 
+class GuardSettings(BaseSettings):
+    """Camada ⑥ - guarda-rails (ver anubis.guard)."""
+
+    model_config = SettingsConfigDict(env_prefix="ANUBIS_GUARD_")
+
+    command_budget: int = Field(
+        0, description="Teto de comandos de sandbox por scan (0 = sem teto)."
+    )
+    max_command_repeats: int = Field(
+        3, description="Quantas vezes um comando idêntico pode rodar (0 = sem limite)."
+    )
+    max_commands: int = Field(
+        0, description="Teto de comandos distintos/total no controle de ruído (0 = sem limite)."
+    )
+
+
 class Settings(BaseSettings):
     """Configuração raiz do ANUBIS."""
 
@@ -66,6 +82,7 @@ class Settings(BaseSettings):
 
     llm: LLMSettings = Field(default_factory=LLMSettings)
     sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
+    guard: GuardSettings = Field(default_factory=GuardSettings)
 
 
 def load_settings() -> Settings:

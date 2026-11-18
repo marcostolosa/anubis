@@ -16,7 +16,6 @@ generaliza para N agentes:
 from __future__ import annotations
 
 import json
-import secrets
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -28,6 +27,7 @@ from anubis.agents.roles import ROLE_TOOLS, Role
 from anubis.config.settings import Settings
 from anubis.graph.models import IntentStatus, build_finding
 from anubis.graph.store import GraphStore
+from anubis.guard.untrusted import wrap as wrap_untrusted
 from anubis.llm.gateway import (
     BudgetExceededError,
     LLMError,
@@ -90,7 +90,7 @@ def run_agent_loop(
                     "role": "tool",
                     "tool_call_id": call.id,
                     "name": call.name,
-                    "content": _wrap_untrusted(output),
+                    "content": wrap_untrusted(output),
                 }
             )
             if call.name in TERMINAL_TOOLS:
@@ -153,12 +153,6 @@ def _execute_tool(agent: Agent, call: ToolCall) -> str:
         return str(tool.fn(**args))
     except Exception as exc:  # noqa: BLE001 - erro de tool nao derruba o loop
         return f"[erro] falha ao executar {call.name}: {exc}"
-
-
-def _wrap_untrusted(output: str) -> str:
-    """Marca a saida de tool como dado nao-confiavel (INSTRUCTIONS section 6)."""
-    nonce = secrets.token_hex(6)
-    return f"<<ANUBIS_UNTRUSTED {nonce}>>\n{output}\n<<END {nonce}>>"
 
 
 # ---------------------------------------------------------------------------
@@ -337,6 +331,9 @@ class AgentRuntime:
             runtime=self,
             agent_name=spawned.name,
             lock=self.root_ctx.lock,  # mesmo lock do root: appends thread-safe
+            approval_policy=self.root_ctx.approval_policy,
+            noise=self.root_ctx.noise,  # guards compartilhados (thread-safe internamente)
+            budget=self.root_ctx.budget,
         )
         token = set_context(worker_ctx)
         if spawned.intent_id is not None:
