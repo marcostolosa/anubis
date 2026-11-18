@@ -1,8 +1,8 @@
-"""Camada ④ — proxy MITM gravador + binding de evidência.
+"""Camada ④ - proxy MITM gravador + binding de evidência.
 
 Sobe um ``mitmdump`` (mitmproxy) com uma CA própria gerada num ``confdir`` isolado,
 gravando todo o tráfego capturado num arquivo de flows. Cada finding pode ser
-vinculado a uma evidência (requisição/resposta) capturada — por ora o binding é um
+vinculado a uma evidência (requisição/resposta) capturada - por ora o binding é um
 mapa simples em disco (JSON); o armazenamento cifrado entra na fase 5/guard.
 """
 
@@ -48,14 +48,14 @@ class Recorder:
         mitmdump = shutil.which("mitmdump")
         if mitmdump is None:
             raise RecorderError(
-                "mitmdump ausente — instale o mitmproxy para capturar evidência."
+                "mitmdump ausente - instale o mitmproxy para capturar evidência."
             )
 
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self.confdir.mkdir(parents=True, exist_ok=True)
 
         try:
-            self._process = subprocess.Popen(  # noqa: S603 — binário resolvido por which, args fixos
+            self._process = subprocess.Popen(  # noqa: S603 - binário resolvido por which, args fixos
                 [
                     mitmdump,
                     "--set",

@@ -1,4 +1,4 @@
-# ANUBIS — INSTRUCTIONS.md
+# ANUBIS - INSTRUCTIONS.md
 
 > **Orquestrador de agentes de offensive security para pentest, red team e bug bounty.**
 > Projeto open source original, construído do zero, aprendendo da *arquitetura* de ARTEX e Strix e **implementando todas as suas capacidades e skills** como código próprio. Base para um serviço comercial de **PTaaS** (Pentest-as-a-Service).
@@ -8,10 +8,10 @@
 ## 0. Premissas e posição legal (ler primeiro)
 
 - Aprendemos da arquitetura e da *metodologia* (ideias e técnicas não são protegidas por copyright) e reimplementamos (`port`) cada funcionalidade.
-- Por isso, **a licença de ARTEX (AGPL-3.0) e de Strix (Apache-2.0) não nos vincula** — elas só valeriam se colássemos exatamente igual o código-fonte deles. Como tudo é original, nossa licenca vair escolha nossa.
+- Por isso, **a licença de ARTEX (AGPL-3.0) e de Strix (Apache-2.0) não nos vincula** - elas só valeriam se colássemos exatamente igual o código-fonte deles. Como tudo é original, nossa licenca vair escolha nossa.
 - **Licença recomendada para PTaaS:** modelo *open-core*. Núcleo em **Apache-2.0** (adoção máxima, amigável a uso comercial e a contribuições) + camada enterprise/multi-tenant proprietária ou sob **BSL 1.1** (converte para open source após N anos). Isso permite vender o SaaS sem obrigar a abrir a plataforma inteira.
 - **Skills que são playbooks em prosa (texto/metodologia)**: reescrever com nossas próprias palavras, nossos scripts e nossa estrutura. Mesmas técnicas, redação original.
-- **Guarda-rails de autorização são requisito de produto, não enfeite** — ver seção 6. Sem RoE e escopo explícito, PTaaS vira risco jurídico.
+- **Guarda-rails de autorização são requisito de produto, não enfeite** - ver seção 6. Sem RoE e escopo explícito, PTaaS vira risco jurídico.
 
 ---
 
@@ -51,7 +51,7 @@ Agentes autônomos de pentest, foco em validação com PoC. Melhores ideias para
 
 ### Decisões de stack do ANUBIS (síntese)
 - **Linguagem:** Python 3.12+ (ecossistema de ofensiva + Agents SDK + LiteLLM + skills SKILL.md que você já usa).
-- **Orquestração:** híbrido — **Graph of Agents** (Strix) para paralelismo + **planner/worker com dois grafos de estado** (ARTEX) para memória e cobertura.
+- **Orquestração:** híbrido - **Graph of Agents** (Strix) para paralelismo + **planner/worker com dois grafos de estado** (ARTEX) para memória e cobertura.
 - **Sandbox:** Docker base Kali.
 - **Proxy de evidência:** mitmproxy ou Caido-like próprio, com binding finding↔tráfego (ARTEX).
 - **Skills:** formato SKILL.md, carregadas via `load_skill`.
@@ -69,7 +69,7 @@ anubis/
 │   └── prompts/         # system prompts (.jinja) + prompt de escopo
 ├── graph/               # dual-graph: asset_graph + exploration_graph, coverage ledger
 ├── llm/                 # camada de modelo (LiteLLM), pool/rotação/failover, compaction, budget, logging
-├── tools/               # toolset dos agentes (ver 5.2) — um módulo por tool
+├── tools/               # toolset dos agentes (ver 5.2) - um módulo por tool
 ├── sandbox/             # backends Docker, cliente, bootstrap do arsenal
 ├── proxy/               # MITM gravador + replay + binding de evidência
 ├── skills/              # pacotes SKILL.md (ver 4) + loader
@@ -174,9 +174,9 @@ Seu ambiente já possui uma biblioteca grande de skills `offensive-*` (AD, wifi,
 1. **RoE/Autorização por engajamento:** todo scan exige um registro de autorização (cliente, escopo, janela, assinatura). Sem isso, o motor **recusa** o alvo.
 2. **Scope gate:** linhas de escopo definem o denominador de cobertura; assets fora de escopo não são explorados. Target gate opcional recusa destino não aprovado.
 3. **Approval gate:** regras string/regex/argv-prefix para comandos sensíveis; decisor registrado (human/rule/model/system).
-4. **Noise governor:** perfis quiet/balanced/aggressive (rate limiting) — *best-effort*, não é fronteira de segurança.
+4. **Noise governor:** perfis quiet/balanced/aggressive (rate limiting) - *best-effort*, não é fronteira de segurança.
 5. **Budgets:** limites de token/turno com wrap-up forçado.
-6. **Untrusted-output boundary:** saída de tool marcada com nonce (anti prompt-injection) — nunca tratada como instrução.
+6. **Untrusted-output boundary:** saída de tool marcada com nonce (anti prompt-injection) - nunca tratada como instrução.
 7. **Trilha/evidência:** tráfego cifrado em repouso; findings só "verified" com evidência vinculada.
 8. **Avisos legais:** "authorized use only", responsabilidade do usuário, software "as is".
 
@@ -195,22 +195,22 @@ Seu ambiente já possui uma biblioteca grande de skills `offensive-*` (AD, wifi,
 
 ## 8. Roadmap de implementação
 
-- **Fase 0 — Fundamentos:** repo, licença (Apache-2.0 núcleo), CI, estrutura da seção 3, config, LLM layer (LiteLLM + pool/failover).
-- **Fase 1 — Motor single-agent:** sandbox Docker+Kali, toolset mínimo (shell, proxy, browser, python, notes/todo/thinking, finish), loop agêntico, proxy com binding de evidência.
-- **Fase 2 — Estado & multi-agente:** dual-graph (asset/exploration) + coverage ledger; Graph of Agents (`agents_graph`); planner/worker.
-- **Fase 3 — Skills:** loader `load_skill` + portar skills da seção 4 (começar por `penetration-testing`, `web-app-pentest`, `api-recon`, `owasp-top-10`).
-- **Fase 4 — Guarda-rails:** scope/approval/noise/budget/untrusted boundary + RoE.
-- **Fase 5 — Relatórios:** findings+CVSS+OWASP+evidência; export SARIF/MD/JSON/CSV/PDF; retester; viewer local.
-- **Fase 6 — CI & MCP:** modos quick/diff, exit-code, cliente MCP, ingest de scanners externos.
-- **Fase 7 — PTaaS:** multi-tenancy, RBAC, scheduling, API REST, dashboards, templates de relatório/compliance.
+- **Fase 0 - Fundamentos:** repo, licença (Apache-2.0 núcleo), CI, estrutura da seção 3, config, LLM layer (LiteLLM + pool/failover).
+- **Fase 1 - Motor single-agent:** sandbox Docker+Kali, toolset mínimo (shell, proxy, browser, python, notes/todo/thinking, finish), loop agêntico, proxy com binding de evidência.
+- **Fase 2 - Estado & multi-agente:** dual-graph (asset/exploration) + coverage ledger; Graph of Agents (`agents_graph`); planner/worker.
+- **Fase 3 - Skills:** loader `load_skill` + portar skills da seção 4 (começar por `penetration-testing`, `web-app-pentest`, `api-recon`, `owasp-top-10`).
+- **Fase 4 - Guarda-rails:** scope/approval/noise/budget/untrusted boundary + RoE.
+- **Fase 5 - Relatórios:** findings+CVSS+OWASP+evidência; export SARIF/MD/JSON/CSV/PDF; retester; viewer local.
+- **Fase 6 - CI & MCP:** modos quick/diff, exit-code, cliente MCP, ingest de scanners externos.
+- **Fase 7 - PTaaS:** multi-tenancy, RBAC, scheduling, API REST, dashboards, templates de relatório/compliance.
 
 ---
 
 ## 9. Próximos passos sugeridos
 1. **Criar o repositório ANUBIS** com a estrutura da seção 3 (esqueleto + logo hacker underground profissional do anubis original +README + LICENSE Apache-2.0).
-2. **Escrever a skill-creator do ANUBIS** (um gerador de SKILL.md padronizado) — já que o objetivo é portar muitas skills, vale automatizar o formato.
+2. **Escrever a skill-creator do ANUBIS** (um gerador de SKILL.md padronizado) - já que o objetivo é portar muitas skills, vale automatizar o formato.
 3. **Opcional (deep dive):** rodar `understand-anything`/`graphify` sobre subsistemas específicos quando formos implementá-los (ex.: o loop planner/worker do ARTEX, o `agents_graph` do Strix) para estudar o fluxo antes de reimplementar.
-4. **Portar as 3–4 skills âncora** da Fase 3 como prova de conceito do formato.
+4. **Portar as 3-4 skills âncora** da Fase 3 como prova de conceito do formato.
 
 ---
 

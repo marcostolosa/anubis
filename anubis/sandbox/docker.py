@@ -1,4 +1,4 @@
-"""Camada ④ — backend de sandbox Docker (imagem Kali).
+"""Camada ④ - backend de sandbox Docker (imagem Kali).
 
 Containers efêmeros por scan, com egress controlado. Toda execução de tool de
 shell passa por aqui (nunca no host).
@@ -54,7 +54,7 @@ class Sandbox:
             import docker
         except ImportError as exc:  # pragma: no cover - depende do extra [sandbox]
             raise SandboxError(
-                "docker SDK ausente — instale o extra: pip install 'anubis-offsec[sandbox]'"
+                "docker SDK ausente - instale o extra: pip install 'anubis-offsec[sandbox]'"
             ) from exc
 
         try:
@@ -67,7 +67,7 @@ class Sandbox:
                 tty=False,
                 auto_remove=False,
             )
-        except Exception as exc:  # noqa: BLE001 — qualquer erro do docker vira SandboxError
+        except Exception as exc:  # noqa: BLE001 - qualquer erro do docker vira SandboxError
             raise SandboxError(f"falha ao iniciar o sandbox: {exc}") from exc
 
         self.container_id = self._container.id
@@ -82,7 +82,7 @@ class Sandbox:
         backstop (``join``) para que uma chamada travada nunca pendure o scan.
         """
         if self._container is None:
-            raise SandboxError("sandbox não iniciado — chame start() antes de exec().")
+            raise SandboxError("sandbox não iniciado - chame start() antes de exec().")
 
         wrapped = ["timeout", "--signal=KILL", str(int(timeout)), "/bin/sh", "-c", command]
         box: dict[str, Any] = {}
@@ -91,7 +91,7 @@ class Sandbox:
             try:
                 code, output = self._container.exec_run(cmd=wrapped, demux=True, tty=False)
                 box["code"], box["output"] = code, output
-            except Exception as exc:  # noqa: BLE001 — propagado como SandboxError na thread chamadora
+            except Exception as exc:  # noqa: BLE001 - propagado como SandboxError na thread chamadora
                 box["error"] = exc
 
         worker = threading.Thread(target=_run, daemon=True)
@@ -118,7 +118,7 @@ class Sandbox:
             self._container.stop(timeout=5)
             if self.settings.ephemeral:
                 self._container.remove(force=True)
-        except Exception:  # noqa: BLE001, S110 — cleanup best-effort, não deve derrubar o scan
+        except Exception:  # noqa: BLE001, S110 - cleanup best-effort, não deve derrubar o scan
             pass
         finally:
             self._container = None
@@ -126,7 +126,7 @@ class Sandbox:
             if self._client is not None:
                 try:
                     self._client.close()
-                except Exception:  # noqa: BLE001, S110 — cleanup best-effort
+                except Exception:  # noqa: BLE001, S110 - cleanup best-effort
                     pass
                 self._client = None
 

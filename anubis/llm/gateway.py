@@ -1,4 +1,4 @@
-"""Camada ③ — gateway de LLM (multi-provider via LiteLLM).
+"""Camada ③ - gateway de LLM (multi-provider via LiteLLM).
 
 Um único ponto de integração: todo o resto do ANUBIS fala com `LLMGateway`,
 nunca com um SDK de provedor direto. Isso torna a escolha de provedor/modelo
@@ -125,9 +125,9 @@ class LLMGateway:
                 raw = litellm.completion(model=model, messages=messages, **kwargs)
             except non_recoverable:
                 # Erro claramente não-provedor (kwargs inválido, request malformado,
-                # auth): não adianta tentar outro modelo e esconder o bug — propaga.
+                # auth): não adianta tentar outro modelo e esconder o bug - propaga.
                 raise
-            except Exception as exc:  # noqa: BLE001 — erro transitório de provedor/rede → failover
+            except Exception as exc:  # noqa: BLE001 - erro transitório de provedor/rede → failover
                 last_error = exc
                 continue
             response = self._normalize(model, raw)

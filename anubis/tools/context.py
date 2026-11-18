@@ -1,7 +1,7 @@
 """Contexto de execução das tools (camada ②).
 
 As tools são funções simples registradas via ``@tool`` (ver anubis.tools.base) e
-não recebem o estado do scan nos argumentos — esse estado (sandbox, proxy, coletor
+não recebem o estado do scan nos argumentos - esse estado (sandbox, proxy, coletor
 de findings, notas) vive num :class:`ToolContext` ligado à tarefa corrente através
 de um ``contextvars.ContextVar``. O runner instala o contexto antes de rodar o loop
 agêntico; as tools o leem via :func:`current_context`.
@@ -44,7 +44,7 @@ def current_context() -> ToolContext:
     """Devolve o contexto ativo ou levanta se nenhum foi instalado."""
     ctx = _CURRENT.get()
     if ctx is None:
-        raise RuntimeError("nenhum ToolContext ativo — o runner deve instalá-lo antes das tools.")
+        raise RuntimeError("nenhum ToolContext ativo - o runner deve instalá-lo antes das tools.")
     return ctx
 
 

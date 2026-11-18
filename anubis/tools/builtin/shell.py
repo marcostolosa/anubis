@@ -1,4 +1,4 @@
-"""Tool `shell` — executa comandos DENTRO do sandbox (nunca no host).
+"""Tool `shell` - executa comandos DENTRO do sandbox (nunca no host).
 
 A execução real vai pelo ``anubis.sandbox`` (Docker exec). Antes de rodar, o
 approval gate (``anubis.guard.approval``) faz uma checagem mínima; comandos

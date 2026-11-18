@@ -15,7 +15,7 @@ from anubis import __version__
 
 app = typer.Typer(
     name="anubis",
-    help="ANUBIS — offensive security agents (uso autorizado apenas).",
+    help="ANUBIS - offensive security agents (uso autorizado apenas).",
     no_args_is_help=True,
     add_completion=False,
 )
@@ -65,7 +65,7 @@ def scan(
     )
 
     if result.exit_code == EXIT_REFUSED:
-        console.print(f"[red]scan recusado[/] — {result.refused_reason}")
+        console.print(f"[red]scan recusado[/] - {result.refused_reason}")
         raise typer.Exit(code=result.exit_code)
 
     n = len(result.findings)

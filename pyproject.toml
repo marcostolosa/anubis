@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "anubis-offsec"
 version = "0.0.1"
-description = "ANUBIS — orquestrador de agentes de offensive security para pentest, red team e bug bounty (PTaaS)."
+description = "ANUBIS - orquestrador de agentes de offensive security para pentest, red team e bug bounty (PTaaS)."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
@@ -19,7 +19,7 @@ classifiers = [
   "Topic :: Security",
 ]
 
-# Dependências do núcleo (skeleton — ajuste as versões ao implementar cada fase).
+# Dependências do núcleo (skeleton - ajuste as versões ao implementar cada fase).
 dependencies = [
   "typer>=0.12",            # CLI
   "rich>=13.7",             # saída no terminal / viewer textual
@@ -59,6 +59,7 @@ ignore = ["S101"]  # assert em testes
 
 [tool.mypy]
 python_version = "3.12"
+plugins = ["pydantic.mypy"]
 strict = true
 ignore_missing_imports = true
 

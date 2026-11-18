@@ -1,4 +1,4 @@
-"""Tool `thinking` — espaço de raciocínio do agente (não executa nada).
+"""Tool `thinking` - espaço de raciocínio do agente (não executa nada).
 
 Permite ao agente registrar um passo de raciocínio/planejamento explícito. O
 conteúdo é ecoado de volta (vira parte da trilha), mas não toca o alvo.

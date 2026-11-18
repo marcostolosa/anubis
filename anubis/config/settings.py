@@ -13,19 +13,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class LLMSettings(BaseSettings):
-    """Camada ③ — gateway de LLM."""
+    """Camada ③ - gateway de LLM."""
 
     model_config = SettingsConfigDict(env_prefix="ANUBIS_LLM_")
 
     model: str = Field("anthropic/claude-opus-4-5", description="Modelo primário (sintaxe LiteLLM provider/model).")
     fallback_models: list[str] = Field(default_factory=list, description="Modelos de fallback em ordem.")
     api_base: str | None = Field(None, description="Base URL para provedor local/compatível (Ollama, LM Studio).")
-    token_budget: int = Field(2_000_000, description="Teto de tokens por scan (budget — ver anubis.guard).")
+    token_budget: int = Field(2_000_000, description="Teto de tokens por scan (budget - ver anubis.guard).")
     turn_budget: int = Field(200, description="Teto de turnos por tarefa.")
 
 
 class SandboxSettings(BaseSettings):
-    """Camada ④ — execução."""
+    """Camada ④ - execução."""
 
     model_config = SettingsConfigDict(env_prefix="ANUBIS_SANDBOX_")
 

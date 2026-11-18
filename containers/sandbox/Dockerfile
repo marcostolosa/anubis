@@ -1,4 +1,4 @@
-# ANUBIS — imagem do sandbox (camada ④). Base Kali com o arsenal dos agentes.
+# ANUBIS - imagem do sandbox (camada ④). Base Kali com o arsenal dos agentes.
 # Skeleton: lista representativa; fixe versões e otimize camadas ao implementar a fase 1.
 FROM kalilinux/kali-rolling
 

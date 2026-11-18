@@ -1,4 +1,4 @@
-# ANUBIS — stack de desenvolvimento (skeleton).
+# ANUBIS - stack de desenvolvimento (skeleton).
 # `docker compose up -d db` sobe só o PostgreSQL enquanto o resto está em dev.
 services:
   db:

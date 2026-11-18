@@ -1,4 +1,4 @@
-"""Tool `notes` — anota fatos/observações da tarefa no contexto do scan.
+"""Tool `notes` - anota fatos/observações da tarefa no contexto do scan.
 
 As notas ficam no :class:`~anubis.tools.context.ToolContext` e serão promovidas a
 nós do grafo nas fases seguintes. Por ora servem de memória leve do agente.

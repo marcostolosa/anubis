@@ -1,4 +1,4 @@
-"""Camada ⑦ — motor de relatórios.
+"""Camada ⑦ - motor de relatórios.
 
 Consolida findings (com CVSS/OWASP e evidência vinculada) e exporta em vários
 formatos. Integra SysReptor via template (ver INSTRUCTIONS 5.1).
@@ -26,4 +26,4 @@ def export(findings: Iterable[Finding], fmt: str) -> bytes:
     """
     if fmt not in EXPORT_FORMATS:
         raise ValueError(f"formato inválido: {fmt!r} (use um de {EXPORT_FORMATS})")
-    raise NotImplementedError(f"export({fmt}) — skeleton (fase 5).")
+    raise NotImplementedError(f"export({fmt}) - skeleton (fase 5).")
