@@ -1,0 +1,222 @@
+<title>Arquitetura ANUBIS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: página de apresentação em camadas — header, figura de arquitetura, blocos de aprovação (infra + LLM) */
+  :root{
+    --bg:#0c0f14; --panel:#131924; --panel-2:#0f141d; --line:#263142;
+    --fg:#e8edf4; --muted:#93a1b5; --faint:#5e6c80;
+    --accent:#d4a017;        /* dourado Anúbis */
+    --accent-2:#38bdf8;      /* ciano técnico */
+    --ok:#34d399; --warn:#f59e0b; --crit:#f87171;
+    --figure:#f7f8fa; --figure-ink:#1b2330; /* canvas fixo da figura */
+    --ff-display:"Space Grotesk",system-ui,sans-serif;
+    --ff-body:"Inter",system-ui,sans-serif;
+    --ff-mono:"JetBrains Mono",ui-monospace,monospace;
+  }
+  @media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+    --bg:#eef1f6; --panel:#ffffff; --panel-2:#f3f6fb; --line:#d6deea;
+    --fg:#16202e; --muted:#51607a; --faint:#8794a8; --accent:#b4850f;
+    color-scheme:light;
+  }}
+  :root[data-theme="light"]{
+    --bg:#eef1f6; --panel:#ffffff; --panel-2:#f3f6fb; --line:#d6deea;
+    --fg:#16202e; --muted:#51607a; --faint:#8794a8; --accent:#b4850f;
+    color-scheme:light;
+  }
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--fg);font-family:var(--ff-body);line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1040px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:40px}
+  h1,h2,h3{font-family:var(--ff-display);text-wrap:balance;margin:0}
+  .eyebrow{font-family:var(--ff-mono);font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent)}
+
+  /* Header */
+  header{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);padding-bottom:22px}
+  .emblem{flex:0 0 auto;width:58px;height:58px}
+  .brand h1{font-size:34px;letter-spacing:.04em}
+  .brand p{margin:4px 0 0;color:var(--muted);font-size:15px}
+  .tag{margin-left:auto;text-align:right}
+  .tag .pill{display:inline-block;font-family:var(--ff-mono);font-size:11px;letter-spacing:.1em;color:var(--accent-2);border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+  .tag small{display:block;color:var(--faint);font-size:12px;margin-top:8px}
+
+  /* Approve banner */
+  .approve{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 8px}
+  .approve .item{flex:1 1 300px;min-width:0;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:12px;padding:16px 18px}
+  .approve .item h3{font-size:16px}
+  .approve .item p{margin:6px 0 0;color:var(--muted);font-size:14px}
+
+  section{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+  .sec-head h2{font-size:21px}
+  .sec-head span{color:var(--faint);font-size:13px}
+
+  /* Mermaid figure — canvas claro fixo (figura impressa) */
+  figure{margin:0;background:var(--figure);border:1px solid var(--line);border-radius:14px;padding:20px;overflow-x:auto}
+  figure .mermaid{min-width:620px}
+  figcaption{color:var(--muted);font-size:12.5px;margin-top:12px;font-family:var(--ff-mono)}
+
+  /* Cards grid */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+  .card .k{font-family:var(--ff-mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-2)}
+  .card h3{font-size:18px;margin:6px 0 12px}
+  .card ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+  .card li{display:flex;gap:10px;font-size:14px;color:var(--fg)}
+  .card li b{color:var(--fg)}
+  .card li span{color:var(--muted)}
+  .dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;margin-top:7px;background:var(--accent)}
+  .dot.c2{background:var(--accent-2)}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+  th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{font-family:var(--ff-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--panel-2)}
+  td:first-child{font-family:var(--ff-mono);color:var(--accent-2)}
+  tr:last-child td{border-bottom:none}
+  .badge{font-family:var(--ff-mono);font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+
+  .note{margin-top:30px;border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--panel);border-radius:12px;padding:16px 18px;color:var(--muted);font-size:13.5px}
+  .note b{color:var(--fg)}
+  footer{margin-top:34px;border-top:1px solid var(--line);padding-top:16px;color:var(--faint);font-size:12px;font-family:var(--ff-mono)}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+
+<div class="wrap">
+  <header>
+    <svg class="emblem" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <circle cx="32" cy="32" r="30" stroke="var(--accent)" stroke-width="1.5" opacity=".55"/>
+      <path d="M20 14c0 10 3 15 12 18 9-3 12-8 12-18-4 3-6 7-6 12 0-7-2-11-6-14-4 3-6 7-6 14 0-5-2-9-6-12Z" fill="var(--accent)"/>
+      <path d="M32 33c-6 2-9 6-9 14h18c0-8-3-12-9-14Z" fill="var(--accent)" opacity=".85"/>
+      <circle cx="26" cy="30" r="1.6" fill="var(--bg)"/><circle cx="38" cy="30" r="1.6" fill="var(--bg)"/>
+    </svg>
+    <div class="brand">
+      <h1>ANUBIS</h1>
+      <p>Orquestrador de agentes de offensive security — pentest · red team · bug bounty</p>
+    </div>
+    <div class="tag">
+      <span class="pill">PROPOSTA DE ARQUITETURA</span>
+      <small>Para aprovação · infra &amp; LLM</small>
+    </div>
+  </header>
+
+  <div class="approve">
+    <div class="item">
+      <h3>1 · Infraestrutura</h3>
+      <p>Servidor Linux com Docker, sandbox Kali efêmero por scan, PostgreSQL e proxy de evidência. Escala para a plataforma PTaaS multi-tenant na Cloud.</p>
+    </div>
+    <div class="item">
+      <h3>2 · Camada de LLM</h3>
+      <p>Gateway único (LiteLLM) com múltiplos provedores, failover e teto de custo por scan. Self-hosted usa chave própria; a Cloud centraliza o billing.</p>
+    </div>
+  </div>
+
+  <section>
+    <div class="sec-head"><h2>Arquitetura em camadas</h2><span>fluxo de uma varredura, do gatilho ao relatório</span></div>
+    <figure>
+      <pre class="mermaid">
+%%{init: {'theme':'neutral','flowchart':{'htmlLabels':true,'curve':'basis','nodeSpacing':38,'rankSpacing':46}}}%%
+flowchart TB
+  subgraph ENTRADA["① Entrada"]
+    CLI["ANUBIS CLI<br/><i>self-hosted · bug bounty · CI</i>"]
+    CLOUD["ANUBIS Cloud<br/><i>PTaaS multi-tenant</i>"]
+  end
+  subgraph ORQ["② Orquestração"]
+    PLAN["Orchestrator / Planner<br/><i>decompõe goal em intents</i>"]
+    AG["Graph of Agents<br/><i>recon · exploit · post-exploit<br/>reporter · retester</i>"]
+  end
+  subgraph LLMLAYER["③ Camada de LLM — APROVAR"]
+    GW["LiteLLM Gateway<br/><i>pool · rotação · failover · budgets</i>"]
+    PROV["Provedores<br/><i>Anthropic · OpenAI · OpenRouter<br/>Bedrock · Vertex · Azure · Ollama local</i>"]
+  end
+  subgraph EXEC["④ Execução — sandbox (INFRA)"]
+    SBX["Docker + Kali<br/><i>nmap · nuclei · sqlmap · ffuf<br/>httpx · katana · playwright</i>"]
+    PROXY["Proxy mitmproxy<br/><i>captura + binding de evidência</i>"]
+  end
+  subgraph ESTADO["⑤ Estado &amp; dados (INFRA)"]
+    GRAPH["Dual graph<br/><i>assets + exploration + coverage</i>"]
+    DB[("PostgreSQL")]
+  end
+  GUARD["⑥ Guard — governança<br/><i>escopo · approval · noise · budget<br/>untrusted boundary · RoE</i>"]
+  subgraph SAIDA["⑦ Relatórios"]
+    REP["Report engine<br/><i>CVSS · OWASP · evidência</i>"]
+    OUT["SARIF · MD · JSON · PDF<br/><i>+ SysReptor</i>"]
+  end
+
+  CLI --> PLAN
+  CLOUD --> PLAN
+  PLAN <--> AG
+  AG <--> GW
+  GW --> PROV
+  AG --> SBX
+  SBX --> PROXY
+  AG <--> GRAPH
+  GRAPH --> DB
+  GUARD -. envolve .-> AG
+  GUARD -. envolve .-> SBX
+  AG --> REP
+  PROXY --> REP
+  REP --> OUT
+
+  classDef approve fill:#fff4d6,stroke:#d4a017,stroke-width:2px,color:#3a2e05;
+  classDef infra fill:#e2f1ff,stroke:#2f82c4,stroke-width:1.5px,color:#0f2740;
+  class GW,PROV approve;
+  class SBX,PROXY,GRAPH,DB infra;
+      </pre>
+      <figcaption>Dourado = camada de LLM · Azul = infraestrutura · as duas camadas em aprovação</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>O que precisa de aprovação</h2><span>os dois blocos destacados acima</span></div>
+    <div class="grid">
+      <div class="card">
+        <div class="k">Bloco 1 · Infra</div>
+        <h3>Infraestrutura</h3>
+        <ul>
+          <li><span class="dot c2"></span><span><b>Host self-hosted:</b> 1 servidor Linux — baseline sugerido 8 vCPU / 32 GB RAM / 200 GB SSD; Docker + Compose.</span></li>
+          <li><span class="dot c2"></span><span><b>Sandbox:</b> imagem Kali, containers efêmeros por scan (isolamento + descarte).</span></li>
+          <li><span class="dot c2"></span><span><b>Dados:</b> PostgreSQL (grafos, cobertura, findings, evidência cifrada em repouso).</span></li>
+          <li><span class="dot c2"></span><span><b>Rede:</b> egress controlado, proxy mitmproxy; conectores de rede interna no modo Cloud.</span></li>
+          <li><span class="dot c2"></span><span><b>Escala PTaaS (fase 7):</b> orquestração multi-tenant, agendador, API REST, dashboards.</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="k">Bloco 2 · LLM</div>
+        <h3>Camada de LLM</h3>
+        <ul>
+          <li><span class="dot"></span><span><b>Gateway LiteLLM:</b> um ponto de integração — troca de provedor/modelo sem reescrever código.</span></li>
+          <li><span class="dot"></span><span><b>Failover &amp; rotação:</b> cai pra outro provedor se um falhar ou estourar rate-limit.</span></li>
+          <li><span class="dot"></span><span><b>BYO-key</b> (self-hosted) vs <b>billing centralizado</b> (Cloud PTaaS).</span></li>
+          <li><span class="dot"></span><span><b>Controle de custo:</b> teto de token/turno por scan + log de uso; modelos locais (Ollama) p/ tarefas de volume.</span></li>
+          <li><span class="dot"></span><span><b>Estratégia:</b> 1 modelo frontier (raciocínio) + 1 rápido/barato (volume) + 1 local (fallback/air-gap).</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Provedores de LLM suportados</h2><span>mesma API via gateway — decisão reversível</span></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Provedor</th><th>Papel sugerido</th><th>Billing</th><th>Modo</th></tr></thead>
+        <tbody>
+          <tr><td>Anthropic</td><td>Raciocínio / exploração</td><td>API key</td><td><span class="badge">frontier</span></td></tr>
+          <tr><td>OpenAI</td><td>Raciocínio / fallback</td><td>API key</td><td><span class="badge">frontier</span></td></tr>
+          <tr><td>OpenRouter</td><td>Flex multi-modelo / custo</td><td>API key</td><td><span class="badge">volume</span></td></tr>
+          <tr><td>AWS Bedrock</td><td>Compliance / contrato corporativo</td><td>conta AWS</td><td><span class="badge">enterprise</span></td></tr>
+          <tr><td>Google Vertex</td><td>Compliance / GCP</td><td>conta GCP</td><td><span class="badge">enterprise</span></td></tr>
+          <tr><td>Azure OpenAI</td><td>Compliance / Azure</td><td>conta Azure</td><td><span class="badge">enterprise</span></td></tr>
+          <tr><td>Ollama / LM Studio</td><td>Volume barato · air-gap</td><td>self-hosted</td><td><span class="badge">local</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="note">
+    <b>Pedido ao gestor:</b> aprovar (1) o baseline de infra self-hosted acima, (2) os provedores de LLM e o modo de billing (BYO-key vs centralizado), e (3) um teto de custo por scan para os budgets do gateway. Decisão de provedor é <b>reversível</b> — o gateway isola o código de qualquer fornecedor. Projeto original, open source; nenhum código de terceiros reutilizado.
+  </div>
+
+  <footer>ANUBIS · uso autorizado apenas — exige RoE/escopo por engajamento · authorized-use only</footer>
+</div>
