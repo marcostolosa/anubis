@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from anubis.core.orchestration import AgentRuntime
     from anubis.graph.models import Finding
     from anubis.graph.store import GraphStore
+    from anubis.guard.approval import Policy
+    from anubis.guard.budget import ScanBudget
+    from anubis.guard.noise import NoiseGuard
     from anubis.proxy.recorder import Recorder
     from anubis.sandbox.docker import Sandbox
 
@@ -39,6 +42,10 @@ class ToolContext:
     store: GraphStore | None = None
     runtime: AgentRuntime | None = None
     agent_name: str = "orchestrator"
+    #: Guarda-rails (camada ⑥) compartilhados entre os workers; None = sem gate.
+    approval_policy: Policy | None = None
+    noise: NoiseGuard | None = None
+    budget: ScanBudget | None = None
     #: Lock que protege ``findings``/``notes`` (compartilhado entre os workers, que
     #: escrevem nas mesmas listas a partir de threads distintos).
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)

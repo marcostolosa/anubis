@@ -26,6 +26,9 @@ from anubis.config.settings import Settings, load_settings
 from anubis.core.orchestration import AgentRuntime, run_agent_loop
 from anubis.graph.models import AssetKind, Finding
 from anubis.graph.store import GraphStore
+from anubis.guard.approval import default_policy
+from anubis.guard.budget import ScanBudget
+from anubis.guard.noise import NoiseGuard
 from anubis.guard.scope import Scope
 from anubis.llm.gateway import LLMGateway
 from anubis.proxy.recorder import Recorder, RecorderError
@@ -97,7 +100,16 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
 
     use_multi = settings.multi_agent or request.scan_mode == "deep"
     store: GraphStore | None = None
-    ctx = ToolContext(sandbox=sandbox, recorder=recorder if proxy_up else None)
+    ctx = ToolContext(
+        sandbox=sandbox,
+        recorder=recorder if proxy_up else None,
+        approval_policy=default_policy(),
+        noise=NoiseGuard(
+            max_repeats=settings.guard.max_command_repeats,
+            max_commands=settings.guard.max_commands,
+        ),
+        budget=ScanBudget(command_budget=settings.guard.command_budget),
+    )
     token = set_context(ctx)
     turns = 0
     error: str | None = None

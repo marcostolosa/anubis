@@ -1,8 +1,9 @@
 """Tool `shell` - executa comandos DENTRO do sandbox (nunca no host).
 
-A execução real vai pelo ``anubis.sandbox`` (Docker exec). Antes de rodar, o
-approval gate (``anubis.guard.approval``) faz uma checagem mínima; comandos
-negados não chegam ao sandbox.
+A execução real vai pelo ``anubis.sandbox`` (Docker exec). Antes de rodar, os
+guarda-rails da camada ⑥ (``anubis.guard``) sao aplicados em ordem: approval gate
+(regra/decisor), controle de ruido (anti-repeticao) e orcamento de comandos.
+Comandos barrados por qualquer gate nao chegam ao sandbox.
 """
 
 from __future__ import annotations
@@ -14,11 +15,24 @@ from anubis.tools.context import current_context
 
 @tool("shell", "Executa um comando no sandbox Kali e retorna stdout/stderr.")
 def shell(command: str, timeout: int = 120) -> str:
-    verdict = approval.check(command)
-    if not verdict.allowed:
-        return f"[approval:deny] comando recusado ({verdict.decider.value}): {verdict.reason}"
-
     ctx = current_context()
+
+    # (1) approval gate: regra/decisor.
+    verdict = approval.check(command, ctx.approval_policy)
+    if not verdict.allowed:
+        return f"[approval:{verdict.decision.value}] comando recusado " \
+               f"({verdict.decider.value}): {verdict.reason}"
+
+    # (2) controle de ruido: anti-repeticao / anti-flooding.
+    if ctx.noise is not None:
+        noise = ctx.noise.check(command)
+        if not noise.allowed:
+            return f"[noise:deny] comando recusado: {noise.reason}"
+
+    # (3) orcamento de comandos do scan.
+    if ctx.budget is not None and not ctx.budget.charge_command():
+        return "[budget:deny] orçamento de comandos do scan esgotado."
+
     if ctx.sandbox is None:
         return "[erro] sandbox indisponível nesta sessão."
 
