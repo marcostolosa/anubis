@@ -1,0 +1,39 @@
+# --- ANUBIS ---
+# clones de referência (apenas estudo de arquitetura, não fazem parte do repo)
+analysis/
+# saída do graphify
+graphify-out/
+# runs de scan
+anubis_runs/
+strix_runs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# ferramentas
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# editores / SO
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# estado de plugins locais
+.omc/
+.claude/
