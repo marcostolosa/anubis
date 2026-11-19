@@ -62,6 +62,12 @@ def scan(
         "--llm",
         help="Backend: api (LiteLLM), codex (assinatura ChatGPT) ou claude (assinatura Claude).",
     ),
+    diff: bool = typer.Option(
+        False, "--diff", help="CI: recorta o escopo aos arquivos alterados (git diff)."
+    ),
+    diff_base: str = typer.Option(
+        "HEAD~1", "--diff-base", help="Base do diff para --diff (ref git)."
+    ),
 ) -> None:
     """Roda uma varredura contra um alvo autorizado."""
     from anubis.config.settings import load_settings
@@ -71,6 +77,7 @@ def scan(
         EXIT_REFUSED,
         ScanRequest,
         execute_scan,
+        git_changed_files,
     )
     from anubis.report.artifacts import save_findings
 
@@ -82,12 +89,24 @@ def scan(
         )
     if multi:
         settings = settings.model_copy(update={"multi_agent": True})
+
+    changed_files: list[str] | None = None
+    if diff:
+        changed_files = git_changed_files(diff_base)
+        if changed_files:
+            console.print(
+                f"[cyan]\\[diff][/] escopo recortado a {len(changed_files)} arquivo(s) alterado(s)."
+            )
+        else:
+            console.print("[yellow]\\[diff][/] nenhum arquivo alterado detectado (sem recorte).")
+
     result = execute_scan(
         ScanRequest(
             target=target,
             scope_file=scope,
             scan_mode=scan_mode,
             non_interactive=non_interactive,
+            changed_files=changed_files,
         ),
         settings=settings,
     )
@@ -354,6 +373,44 @@ def _read_report_findings(run: Path) -> list[Finding]:
     except (OSError, ValueError) as exc:
         error_console.print(str(exc), markup=False)
         raise typer.Exit(code=2) from exc
+
+
+@app.command()
+def ingest(
+    scanner: str = typer.Option(..., "--scanner", "-s", help="nuclei | bbot."),
+    file: Path = typer.Option(..., "--file", "-f", help="Saída JSON do scanner."),
+    run: Path = typer.Option(
+        ..., "--run", "-r", help="graph.json do run (criado se não existir)."
+    ),
+) -> None:
+    """Importa a saída de um scanner externo para o dual-graph de um run."""
+    import secrets
+    from datetime import UTC, datetime
+
+    from anubis.enrich.ingest import SCANNERS
+    from anubis.enrich.ingest import ingest as run_ingest
+    from anubis.graph.store import GraphStore
+
+    if scanner.strip().lower() not in SCANNERS:
+        console.print(f"[red]scanner inválido[/]: {scanner} (use {' | '.join(SCANNERS)}).")
+        raise typer.Exit(code=2)
+    if not file.exists():
+        console.print(f"[red]arquivo não encontrado[/]: {file}")
+        raise typer.Exit(code=2)
+
+    graph_path = run / "graph.json" if run.is_dir() else run
+    if graph_path.exists():
+        store = GraphStore.load(graph_path)
+    else:
+        from anubis.graph.store import DualGraph
+
+        run_id = f"ingest-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+        store = GraphStore(path=graph_path, graph=DualGraph(run_id=run_id))
+
+    text = file.read_text(encoding="utf-8")
+    result = run_ingest(scanner, text, store)
+    store.save()
+    console.print(f"[green]{result.summary()}[/] -> {graph_path}")
 
 
 def main() -> None:

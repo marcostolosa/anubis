@@ -267,8 +267,28 @@ def build_agent(
         instructions=instructions,
         tools=tools,
         gateway=gateway,
-        tool_schemas=[{"name": name, "parameters": _TOOL_SCHEMAS[name]} for name in tool_names],
+        tool_schemas=[
+            {"name": name, "parameters": _schema_for(name, tools[name])} for name in tool_names
+        ],
     )
+
+
+#: Schema mínimo para uma tool sem schema conhecido (aceita qualquer objeto).
+_FALLBACK_SCHEMA: dict[str, Any] = {"type": "object", "properties": {}}
+
+
+def _schema_for(name: str, tool: Tool) -> dict[str, Any]:
+    """Resolve o schema de parâmetros de uma tool.
+
+    Prioriza o catálogo estático da fase 1 (:data:`_TOOL_SCHEMAS`); se a tool foi
+    registrada em runtime com schema próprio (ex.: tools remotas de MCP), usa-o.
+    """
+    static = _TOOL_SCHEMAS.get(name)
+    if static is not None:
+        return static
+    if tool.schema is not None:
+        return tool.schema
+    return _FALLBACK_SCHEMA
 
 
 def build_openai_agent(agent: Agent) -> Any:  # pragma: no cover - usado na fase 2
