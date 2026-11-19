@@ -351,8 +351,12 @@ class MCPClient:
         http_mod = importlib.import_module("mcp.client.streamable_http")
         # O nome da factory variou entre versoes do SDK; resolve de forma tolerante.
         http_client = getattr(http_mod, "streamablehttp_client", None) or getattr(
-            http_mod, "streamable_http_client"
+            http_mod, "streamable_http_client", None
         )
+        if http_client is None:
+            raise RuntimeError(
+                "SDK MCP nao expoe streamablehttp_client/streamable_http_client"
+            )
         read, write, _ = await stack.enter_async_context(
             http_client(config.url, headers=headers)
         )
