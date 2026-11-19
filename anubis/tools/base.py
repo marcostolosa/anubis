@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 #: Uma tool é qualquer callable que devolve uma string (a saída para o agente).
 #: A assinatura concreta varia por tool (ver anubis.tools.builtin); o loop resolve
@@ -20,6 +21,10 @@ class Tool:
     name: str
     description: str
     fn: ToolFn
+    #: Schema JSON (estilo OpenAI ``parameters``) das tools registradas em runtime,
+    #: como as tools remotas de MCP (anubis.mcp.client). Tools builtin mantêm o schema
+    #: estático em anubis.agents.factory; para elas isto fica ``None``.
+    schema: dict[str, Any] | None = None
 
 
 _REGISTRY: dict[str, Tool] = {}
@@ -33,6 +38,28 @@ def tool(name: str, description: str) -> Callable[[ToolFn], ToolFn]:
         return fn
 
     return deco
+
+
+def register(
+    name: str,
+    description: str,
+    fn: ToolFn,
+    *,
+    schema: dict[str, Any] | None = None,
+) -> Tool:
+    """Registra (ou sobrescreve) uma tool em runtime e a devolve.
+
+    Usado por tools criadas dinamicamente, como as remotas de servidores MCP, que
+    carregam o próprio schema JSON em vez de depender do catálogo estático.
+    """
+    reg = Tool(name=name, description=description, fn=fn, schema=schema)
+    _REGISTRY[name] = reg
+    return reg
+
+
+def unregister(name: str) -> None:
+    """Remove uma tool do catálogo (no-op se não existir)."""
+    _REGISTRY.pop(name, None)
 
 
 def get_tool(name: str) -> Tool:

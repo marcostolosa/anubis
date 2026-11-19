@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -59,6 +59,45 @@ class GuardSettings(BaseSettings):
     )
 
 
+class ScanModeProfile(BaseModel):
+    """Perfil de um modo de scan (quick | balanced | deep).
+
+    Cada modo ajusta o teto de turnos e de comandos de sandbox e decide se o
+    Graph of Agents (multi-agente) entra. ``quick`` e a superficie minima para CI,
+    ``balanced`` e o padrao historico e ``deep`` liga o multi-agente.
+    """
+
+    turn_budget: int = Field(200, description="Teto de turnos por tarefa neste modo.")
+    command_budget: int = Field(
+        0, description="Teto de comandos de sandbox por scan (0 = sem teto)."
+    )
+    multi_agent: bool = Field(False, description="Ligar o Graph of Agents neste modo.")
+    description: str = Field("", description="Descricao curta do modo (injetada no goal).")
+
+
+#: Perfis padrao dos modos de scan. ``balanced`` reproduz o comportamento historico.
+DEFAULT_SCAN_MODES: dict[str, ScanModeProfile] = {
+    "quick": ScanModeProfile(
+        turn_budget=40,
+        command_budget=25,
+        multi_agent=False,
+        description="superficie minima, poucos turnos; ideal para gate de CI.",
+    ),
+    "balanced": ScanModeProfile(
+        turn_budget=200,
+        command_budget=0,
+        multi_agent=False,
+        description="varredura padrao, agente unico.",
+    ),
+    "deep": ScanModeProfile(
+        turn_budget=300,
+        command_budget=0,
+        multi_agent=True,
+        description="varredura profunda com Graph of Agents (planner + workers).",
+    ),
+}
+
+
 class Settings(BaseSettings):
     """Configuração raiz do ANUBIS."""
 
@@ -86,6 +125,14 @@ class Settings(BaseSettings):
     agent_workers: int = Field(
         4, description="Máximo de agentes especializados em paralelo (Graph of Agents)."
     )
+    scan_modes: dict[str, ScanModeProfile] = Field(
+        default_factory=lambda: {k: v.model_copy() for k, v in DEFAULT_SCAN_MODES.items()},
+        description="Perfis por modo de scan (quick | balanced | deep).",
+    )
+    mcp_config_path: Path = Field(
+        Path("~/.anubis/mcp-servers.json").expanduser(),
+        description="Arquivo de servidores MCP externos (cliente MCP, fase 6).",
+    )
 
     llm: LLMSettings = Field(default_factory=LLMSettings)
     sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
@@ -95,3 +142,23 @@ class Settings(BaseSettings):
 def load_settings() -> Settings:
     """Ponto único de carga da config."""
     return Settings()
+
+
+def apply_scan_mode(settings: Settings, mode: str) -> Settings:
+    """Devolve uma cópia de ``settings`` com os budgets/turnos do modo aplicados.
+
+    Modo desconhecido deixa ``settings`` intacto. ``multi_agent`` do modo é um OR
+    com o já configurado (``--multi``/env não são desligados por um modo).
+    """
+    profile = settings.scan_modes.get(mode)
+    if profile is None:
+        return settings
+    return settings.model_copy(
+        update={
+            "multi_agent": settings.multi_agent or profile.multi_agent,
+            "llm": settings.llm.model_copy(update={"turn_budget": profile.turn_budget}),
+            "guard": settings.guard.model_copy(
+                update={"command_budget": profile.command_budget}
+            ),
+        }
+    )
