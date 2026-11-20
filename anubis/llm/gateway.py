@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from anubis.config.settings import LLMSettings
+from anubis.llm.subscription import SubscriptionCLIError, complete_with_subscription
 
 
 class BudgetExceededError(RuntimeError):
@@ -113,6 +114,9 @@ class LLMGateway:
                 f"token budget atingido: {self._spent_tokens} >= {self.settings.token_budget}"
             )
 
+        if self.settings.backend in {"codex", "claude"}:
+            return self._complete_subscription(messages, **kwargs)
+
         import litellm  # import preguiçoso: módulo importa sem o pacote
 
         if self.settings.api_base:
@@ -137,6 +141,38 @@ class LLMGateway:
         raise LLMError(
             f"todos os modelos falharam ({', '.join(self.models)}): {last_error}"
         ) from last_error
+
+    def _complete_subscription(
+        self, messages: list[dict[str, Any]], **kwargs: Any
+    ) -> LLMResponse:
+        """Usa o login local do Codex/Claude Code sem acessar suas credenciais."""
+        tools = kwargs.pop("tools", None)
+        kwargs.pop("tool_choice", None)
+        if kwargs:
+            unsupported = ", ".join(sorted(kwargs))
+            raise TypeError(f"opções não suportadas pelo backend de assinatura: {unsupported}")
+        backend = self.settings.backend
+        if backend not in {"codex", "claude"}:
+            raise ValueError(f"backend de assinatura inválido: {backend}")
+        try:
+            raw = complete_with_subscription(
+                backend,
+                messages,
+                tools=tools,
+                model=self.settings.subscription_model,
+            )
+        except SubscriptionCLIError as exc:
+            raise LLMError(str(exc)) from exc
+        response = LLMResponse(
+            content=raw.content,
+            model=f"{backend}-subscription/{self.settings.subscription_model or 'default'}",
+            input_tokens=raw.input_tokens,
+            output_tokens=raw.output_tokens,
+            tool_calls=[ToolCall(**call) for call in raw.tool_calls],
+            raw=raw.raw,
+        )
+        self._spent_tokens += response.total_tokens
+        return response
 
     @staticmethod
     def _normalize(model: str, raw: Any) -> LLMResponse:

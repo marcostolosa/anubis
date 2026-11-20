@@ -43,9 +43,22 @@ públicos e retirar este arquivo.
   PDF, SARIF e HTML.
 - A suíte focada de relatórios e visualização passou com 22 testes,
   incluindo a atualização do mapa após mudança no snapshot.
+- `anubis review-prompt` gera texto de revisão para copiar em uma sessão
+  autenticada do Claude Code ou do Codex.
+- O runner agora aceita `--llm api|codex|claude`. Os backends de assinatura
+  reutilizam o login dos CLIs oficiais, sem importar tokens para o ANUBIS, e
+  convertem a decisão do modelo para o contrato existente de tool-calling.
+- As ferramentas internas dos CLIs ficam desligadas: Codex/Claude decidem a
+  próxima chamada, mas sandbox, escopo, approvals e execução continuam sob o
+  controle do ANUBIS. Os smoke tests reais confirmaram `finish` estruturado nos
+  dois provedores; a suíte completa passou com 126 testes.
 
 ## Pendências
 
+- Medir latência e consumo de contexto dos CLIs de assinatura em scans longos.
+  O Codex CLI carrega seu próprio contexto de agente, portanto tem overhead
+  maior que uma chamada direta de API. Para escala/Cloud, manter API como
+  backend padrão e tratar assinatura como opção self-hosted.
 - Validar a importação em uma instância real do SysReptor com o design
   que será usado no MVP. A entrega atual gera arquivo e a importação
   continua no `reptor`, sem upload direto nem seleção de design na CLI.

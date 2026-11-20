@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import typer
 from rich.console import Console
@@ -22,6 +22,8 @@ app = typer.Typer(
 )
 console = Console()
 error_console = Console(stderr=True)
+auth_app = typer.Typer(help="Conecta e verifica contas de assinatura dos CLIs oficiais.")
+app.add_typer(auth_app, name="auth")
 
 
 def _version_callback(value: bool) -> None:
@@ -55,6 +57,11 @@ def scan(
     multi: bool = typer.Option(
         False, "--multi", help="Ligar o Graph of Agents (planner + workers em paralelo)."
     ),
+    llm: Literal["api", "codex", "claude"] | None = typer.Option(
+        None,
+        "--llm",
+        help="Backend: api (LiteLLM), codex (assinatura ChatGPT) ou claude (assinatura Claude).",
+    ),
 ) -> None:
     """Roda uma varredura contra um alvo autorizado."""
     from anubis.config.settings import load_settings
@@ -69,6 +76,10 @@ def scan(
 
     console.print(f"[yellow]\\[!] uso autorizado apenas[/] - alvo: [bold]{target}[/]")
     settings = load_settings()
+    if llm is not None:
+        settings = settings.model_copy(
+            update={"llm": settings.llm.model_copy(update={"backend": llm})}
+        )
     if multi:
         settings = settings.model_copy(update={"multi_agent": True})
     result = execute_scan(
@@ -107,6 +118,46 @@ def scan(
     if result.exit_code == EXIT_FINDINGS:
         console.print("[yellow]exit!=0[/] (modo -n: findings presentes).")
     raise typer.Exit(code=result.exit_code)
+
+
+@auth_app.command("login")
+def auth_login(
+    provider: Literal["codex", "claude"] = typer.Argument(
+        ..., help="Conta a conectar: codex ou claude."
+    ),
+) -> None:
+    """Abre o fluxo oficial de login; o ANUBIS nunca recebe a credencial."""
+    from anubis.llm.subscription import SubscriptionCLIError, login
+
+    try:
+        exit_code = login(provider)
+    except SubscriptionCLIError as exc:
+        error_console.print(str(exc), markup=False)
+        raise typer.Exit(code=2) from exc
+    if exit_code != 0:
+        raise typer.Exit(code=exit_code)
+    console.print(f"[green]{provider} conectado[/]. Use `anubis scan --llm {provider} ...`.")
+
+
+@auth_app.command("status")
+def auth_status_command() -> None:
+    """Mostra disponibilidade e login sem imprimir dados pessoais ou tokens."""
+    from rich.table import Table
+
+    from anubis.llm.subscription import auth_status
+
+    table = Table(title="Contas LLM")
+    for column in ("Backend", "CLI", "Login", "Plano"):
+        table.add_column(column)
+    for provider in ("codex", "claude"):
+        status = auth_status(provider)  # type: ignore[arg-type]
+        table.add_row(
+            provider,
+            "instalado" if status["installed"] else "ausente",
+            "conectado" if status["logged_in"] else "desconectado",
+            str(status.get("plan") or "—"),
+        )
+    console.print(table)
 
 
 @app.command()
@@ -207,6 +258,16 @@ def review(
 
 
 @app.command()
+def review_prompt(
+    run: Path = typer.Option(..., "--run", "-r", help="Diretório do run ou arquivo JSON."),
+) -> None:
+    """Prepara texto para revisar findings em uma sessão do Claude Code ou Codex."""
+    from anubis.report.review_prompt import build_review_prompt
+
+    typer.echo(build_review_prompt(_read_report_findings(run)), nl=False)
+
+
+@app.command()
 def skills() -> None:
     """Lista as skills disponíveis."""
     from anubis.skills.loader import list_skills
@@ -252,7 +313,10 @@ def report(
         error_console.print(f"não foi possível exportar o relatório: {exc}", markup=False)
         raise typer.Exit(code=2) from exc
     if out is not None:
-        console.print(f"relatório escrito: {out} ({len(findings)} finding(s), {fmt}).", markup=False)
+        console.print(
+            f"relatório escrito: {out} ({len(findings)} finding(s), {fmt}).",
+            markup=False,
+        )
         return
     typer.echo(data.decode("utf-8"))
 

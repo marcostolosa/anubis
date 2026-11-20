@@ -26,7 +26,8 @@ reporter, retester) que executam ferramentas reais em sandbox, exploram e provam
 vulnerabilidades em vez de apenas sinalizar, e geram relatórios com PoC, CVSS e
 evidência vinculada. Dois modos sobre o mesmo motor:
 
-- **CLI self-hosted:** roda na sua máquina, sandbox Docker, sua chave de LLM. Bug bounty, dev-loop, air-gap.
+- **CLI self-hosted:** roda na sua máquina, sandbox Docker, com API própria ou sua
+  assinatura do Codex/Claude Code. Bug bounty, dev-loop, air-gap.
 - **Cloud (PTaaS):** multi-tenant, dashboards, agendamento e relatórios. O produto comercial.
 
 A arquitetura e o roadmap completos estão em [`INSTRUCTIONS.md`](INSTRUCTIONS.md).
@@ -66,6 +67,29 @@ entrada -> orquestração -> LLM (gateway) -> execução (sandbox) -> estado -> 
 pip install -e ".[dev,sandbox,db]"
 anubis --help
 ```
+
+## Conectar uma LLM
+
+Por padrão, o gateway usa API via LiteLLM (`ANUBIS_LLM_BACKEND=api`). Também é
+possível usar uma assinatura já disponível nos CLIs oficiais, sem copiar tokens
+OAuth para o ANUBIS:
+
+```bash
+# abre o login oficial e verifica o estado (sem exibir e-mail ou token)
+anubis auth login codex
+anubis auth login claude
+anubis auth status
+
+# escolhe a conta apenas para este scan
+anubis scan --llm codex --target https://alvo-autorizado.test --scope scope.yml
+anubis scan --llm claude --target https://alvo-autorizado.test --scope scope.yml
+```
+
+Para deixar permanente, use `ANUBIS_LLM_BACKEND=codex` ou
+`ANUBIS_LLM_BACKEND=claude`. O modelo da assinatura é opcional em
+`ANUBIS_LLM_SUBSCRIPTION_MODEL`; vazio respeita o padrão da conta. Os CLIs são
+executados sem ferramentas próprias: toda ação continua passando pelo sandbox e
+pelos guards do ANUBIS.
 
 ## Status
 

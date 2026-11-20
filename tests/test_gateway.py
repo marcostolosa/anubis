@@ -10,6 +10,7 @@ import pytest
 
 from anubis.config.settings import LLMSettings
 from anubis.llm.gateway import BudgetExceededError, LLMError, LLMGateway
+from anubis.llm.subscription import SubscriptionResult
 
 
 def _fake_response(content: str = "ok", prompt: int = 10, completion: int = 5, tool_calls=None):
@@ -106,3 +107,33 @@ def test_normaliza_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(resp.tool_calls) == 1
     assert resp.tool_calls[0].name == "shell"
     assert json.loads(resp.tool_calls[0].arguments) == {"command": "id"}
+
+
+def test_backend_assinatura_reutiliza_contrato_do_gateway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_subscription(backend, messages, **kwargs):
+        captured.update(backend=backend, messages=messages, **kwargs)
+        return SubscriptionResult(
+            content="",
+            tool_calls=[{"id": "c1", "name": "finish", "arguments": '{"summary": "ok"}'}],
+            input_tokens=8,
+            output_tokens=4,
+        )
+
+    monkeypatch.setattr("anubis.llm.gateway.complete_with_subscription", fake_subscription)
+    gw = LLMGateway(LLMSettings(backend="codex", subscription_model="gpt-codex"))
+
+    resp = gw.complete(
+        [{"role": "user", "content": "termine"}],
+        tools=[{"type": "function", "function": {"name": "finish"}}],
+        tool_choice="auto",
+    )
+
+    assert captured["backend"] == "codex"
+    assert captured["model"] == "gpt-codex"
+    assert resp.model == "codex-subscription/gpt-codex"
+    assert resp.tool_calls[0].name == "finish"
+    assert gw.spent_tokens == 12

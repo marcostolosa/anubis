@@ -160,11 +160,16 @@ def test_cli_scan_invoca_runner(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def fake_execute(request, settings=None):
         captured["target"] = request.target
+        captured["backend"] = settings.llm.backend
         return runner.ScanResult(exit_code=EXIT_OK, turns=1)
 
     monkeypatch.setattr(runner, "execute_scan", fake_execute)
 
-    out = CliRunner().invoke(cli_main.app, ["scan", "--target", "http://cli.local"])
+    out = CliRunner().invoke(
+        cli_main.app,
+        ["scan", "--target", "http://cli.local", "--llm", "codex"],
+    )
 
     assert captured["target"] == "http://cli.local"
+    assert captured["backend"] == "codex"
     assert out.exit_code == EXIT_OK

@@ -43,6 +43,22 @@ O comando gera outra cópia do relatório. O histórico de decisões aparece
 nos formatos JSON, Markdown, PDF, SARIF e HTML. O campo de verificação
 original continua disponível ao lado das decisões do operador.
 
+### Revisão com Claude Code ou Codex
+
+Para revisar findings salvos usando uma assinatura, gere um texto editável:
+
+```bash
+anubis review-prompt --run caminho/do/findings.json
+```
+
+Confira os dados antes de colar a saída no Claude Code ou no Codex,
+autenticado com sua assinatura no cliente oficial. A saída contém o ID,
+título, severidade, status, resumo, recomendação e contagem das referências
+de evidência. A CLI gera o texto localmente. A seleção de modelo para
+`anubis scan` pode usar API (`--llm api`) ou o login local das assinaturas
+(`--llm codex` / `--llm claude`). Consulte a seção "Conectar uma LLM" do
+README para autenticação e configuração persistente.
+
 ## SysReptor
 
 Escolha o design no projeto de destino do SysReptor e configure o

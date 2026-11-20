@@ -7,6 +7,7 @@ As chaves de provedor de LLM seguem a convenção do LiteLLM (ver anubis.llm.gat
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,12 +18,25 @@ class LLMSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="ANUBIS_LLM_")
 
+    backend: Literal["api", "codex", "claude"] = Field(
+        "api",
+        description=(
+            "Origem da inferência: API via LiteLLM ou assinatura local via Codex/Claude Code."
+        ),
+    )
+
     model: str = Field(
         "anthropic/claude-opus-4-5",
         description="Modelo primário (sintaxe LiteLLM provider/model).",
     )
     fallback_models: list[str] = Field(
         default_factory=list, description="Modelos de fallback em ordem."
+    )
+    subscription_model: str | None = Field(
+        None,
+        description=(
+            "Modelo opcional passado ao CLI de assinatura. Vazio usa o padrão da conta."
+        ),
     )
     api_base: str | None = Field(
         None, description="Base URL para provedor local/compatível (Ollama, LM Studio)."
