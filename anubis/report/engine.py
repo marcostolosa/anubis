@@ -1,8 +1,7 @@
 """Camada ⑦ - motor de relatorios.
 
 Consolida findings (com CVSS/OWASP e evidencia vinculada) e exporta em varios
-formatos: SARIF 2.1.0, Markdown, JSON, CSV e PDF. O push para SysReptor (via
-template) depende de servidor externo e fica para o modo produto (fase 7).
+formatos: SARIF 2.1.0, Markdown, JSON, CSV, PDF e JSON para SysReptor.
 
 Uso tipico::
 
@@ -20,8 +19,11 @@ from collections.abc import Iterable, Sequence
 from anubis.graph.models import Finding, Severity
 from anubis.report.pdf import text_pdf
 from anubis.report.scoring import severity_rank
+from anubis.report.sysreptor import export_findings
+from anubis.report.web import render_html
 
-EXPORT_FORMATS = ("sarif", "md", "json", "csv", "pdf")
+EXPORT_FORMATS = ("sarif", "md", "json", "csv", "pdf", "sysreptor", "html")
+REPORT_SCHEMA = "4nub15.findings/v1"
 
 #: Nivel SARIF por severidade (SARIF so tem error/warning/note).
 _SARIF_LEVEL: dict[Severity, str] = {
@@ -59,11 +61,16 @@ def export(findings: Iterable[Finding], fmt: str) -> bytes:
         return _to_sarif(ordered)
     if fmt == "md":
         return "\n".join(_md_lines(ordered)).encode("utf-8")
+    if fmt == "sysreptor":
+        return export_findings(ordered)
+    if fmt == "html":
+        return render_html(ordered)
     return text_pdf(_md_lines(ordered))
 
 
 def _to_json(findings: Sequence[Finding]) -> bytes:
     payload = {
+        "schema": REPORT_SCHEMA,
         "tool": "ANUBIS",
         "summary": summarize(findings),
         "findings": [f.model_dump(mode="json") for f in findings],
@@ -100,6 +107,10 @@ def _to_sarif(findings: Sequence[Finding]) -> bytes:
                 "cvss": f.cvss,
                 "status": f.status.value,
                 "evidence_ids": f.evidence_ids,
+                "evidence_artifacts": [
+                    artifact.model_dump(mode="json") for artifact in f.evidence_artifacts
+                ],
+                "reviews": [review.model_dump(mode="json") for review in f.reviews],
             },
         }
         for f in findings
@@ -157,6 +168,10 @@ def _md_lines(findings: Sequence[Finding]) -> list[str]:
         ]
         if f.description:
             lines += ["", f.description]
+        for artifact in f.evidence_artifacts:
+            lines.append(f"- arquivo: {artifact.name} (SHA-256: {artifact.sha256})")
+        for review in f.reviews:
+            lines += ["", f"Revisão manual ({review.verdict.value}):", review.note]
         if f.poc:
             lines += ["", "PoC:", f.poc]
     return lines

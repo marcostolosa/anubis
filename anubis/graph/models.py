@@ -119,6 +119,28 @@ class VerificationStatus(StrEnum):
     CANNOT_CONFIRM = "cannot_confirm"
 
 
+class EvidenceArtifact(BaseModel):
+    """Identidade de um arquivo de evidência conferido localmente."""
+
+    name: str
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    size_bytes: int = Field(ge=0)
+
+
+class ReviewVerdict(StrEnum):
+    CONFIRMED = "confirmed"
+    FIXED = "fixed"
+    INCONCLUSIVE = "inconclusive"
+
+
+class FindingReview(BaseModel):
+    """Decisão manual registrada por um operador."""
+
+    verdict: ReviewVerdict
+    note: str = Field(min_length=1)
+    recorded_at: datetime = Field(default_factory=_now)
+
+
 class Finding(BaseModel):
     """Finding com scoring e evidência (camada ⑦)."""
 
@@ -126,10 +148,17 @@ class Finding(BaseModel):
     title: str
     severity: Severity
     cvss: float | None = None
+    cvss_vector: str | None = None
     owasp: str | None = None  # ex.: "A01:2021"
+    summary: str = ""
     description: str = ""
+    recommendation: str = ""
+    affected_components: list[str] = Field(default_factory=list)
+    references: list[str] = Field(default_factory=list)
     poc: str = ""
     evidence_ids: list[str] = Field(default_factory=list)  # refs no proxy
+    evidence_artifacts: list[EvidenceArtifact] = Field(default_factory=list)
+    reviews: list[FindingReview] = Field(default_factory=list)
     status: VerificationStatus = VerificationStatus.UNVERIFIED
     created_at: datetime = Field(default_factory=_now)
 

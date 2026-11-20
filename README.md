@@ -57,7 +57,7 @@ entrada -> orquestração -> LLM (gateway) -> execução (sandbox) -> estado -> 
 | `anubis/skills` | Pacotes SKILL.md e loader |
 | `anubis/guard` | Escopo, approval, noise, budget, untrusted boundary, RoE |
 | `anubis/mcp` | Cliente MCP (stdio/http/sse) |
-| `anubis/report` | Findings, CVSS, OWASP, export SARIF/MD/PDF |
+| `anubis/report` | Findings, evidências e exportação JSON, CSV, Markdown, SARIF, PDF, HTML e SysReptor |
 | `anubis/platform` | Multi-tenancy, RBAC, scheduling, API (open-core) |
 
 ## Instalação (dev)
@@ -68,5 +68,8 @@ anubis --help
 ```
 
 ## Status
+
+O comando `anubis report` exporta findings de um run salvo. Veja o
+[guia de relatórios](docs/relatorios.md) para importar no SysReptor.
 
 Pré-alpha. Implementação por fases (ver [`INSTRUCTIONS.md`](INSTRUCTIONS.md), seção 8).

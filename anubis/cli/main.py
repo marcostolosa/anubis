@@ -1,17 +1,18 @@
-"""Entrypoint da CLI do ANUBIS (`anubis ...`).
-
-Skeleton: os comandos existem e validam argumentos, mas a execução real é
-delegada ao `anubis.core.runner`, ainda não implementado (ver INSTRUCTIONS fase 1).
-"""
+"""Entrypoint da CLI do ANUBIS (`anubis ...`)."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
 
 from anubis import __version__
+from anubis.graph.models import ReviewVerdict
+
+if TYPE_CHECKING:
+    from anubis.graph.models import Finding
 
 app = typer.Typer(
     name="anubis",
@@ -20,6 +21,7 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
+error_console = Console(stderr=True)
 
 
 def _version_callback(value: bool) -> None:
@@ -56,7 +58,14 @@ def scan(
 ) -> None:
     """Roda uma varredura contra um alvo autorizado."""
     from anubis.config.settings import load_settings
-    from anubis.core.runner import EXIT_FINDINGS, EXIT_REFUSED, ScanRequest, execute_scan
+    from anubis.core.runner import (
+        EXIT_ERROR,
+        EXIT_FINDINGS,
+        EXIT_REFUSED,
+        ScanRequest,
+        execute_scan,
+    )
+    from anubis.report.artifacts import save_findings
 
     console.print(f"[yellow]\\[!] uso autorizado apenas[/] - alvo: [bold]{target}[/]")
     settings = load_settings()
@@ -75,6 +84,17 @@ def scan(
     if result.exit_code == EXIT_REFUSED:
         console.print(f"[red]scan recusado[/] - {result.refused_reason}")
         raise typer.Exit(code=result.exit_code)
+    if result.exit_code == EXIT_ERROR:
+        reason = result.refused_reason or "erro no motor"
+        error_console.print(f"erro no scan: {reason}", markup=False)
+        raise typer.Exit(code=result.exit_code)
+
+    try:
+        saved = save_findings(result.findings, settings.runs_dir)
+    except (OSError, ValueError) as exc:
+        error_console.print(f"não foi possível salvar os findings: {exc}", markup=False)
+        raise typer.Exit(code=EXIT_ERROR) from exc
+    console.print(f"findings salvos em {saved}", markup=False)
 
     n = len(result.findings)
     if n:
@@ -90,10 +110,100 @@ def scan(
 
 
 @app.command()
-def view(run: str = typer.Argument(None, help="Nome do run a visualizar.")) -> None:
-    """Abre o viewer local (mapa de agentes + findings)."""
-    # TODO(fase 5): servir anubis.interface.viewer em 127.0.0.1 com token.
-    raise typer.Exit(code=_not_implemented("view"))
+def view(
+    run: Path = typer.Argument(..., help="Diretório do run ou arquivo JSON."),
+    html: Path | None = typer.Option(None, "--html", help="Grava uma página HTML local."),
+    live: bool = typer.Option(False, "--live", help="Acompanha o graph.json no terminal."),
+) -> None:
+    """Mostra os findings de um run salvo no terminal."""
+    from rich.table import Table
+    from rich.text import Text
+
+    from anubis.report.engine import export, sort_findings
+
+    if live:
+        from anubis.interface.viewer.live import follow_run
+
+        if html is not None:
+            raise typer.BadParameter("--live e --html são modos distintos.")
+        try:
+            follow_run(run, console)
+        except KeyboardInterrupt:
+            return
+        except (OSError, ValueError) as exc:
+            error_console.print(f"não foi possível ler o grafo: {exc}", markup=False)
+            raise typer.Exit(code=2) from exc
+        return
+
+    findings = sort_findings(_read_report_findings(run))
+    if html is not None:
+        try:
+            with html.open("xb") as output:
+                output.write(export(findings, "html"))
+        except OSError as exc:
+            error_console.print(f"não foi possível gravar o HTML: {exc}", markup=False)
+            raise typer.Exit(code=2) from exc
+        console.print(f"Relatório HTML salvo em {html}", markup=False)
+        return
+    if not findings:
+        console.print("Nenhum finding registrado.")
+        return
+    table = Table(title=f"Findings ({len(findings)})")
+    for column in ("ID", "Severidade", "Título", "Verificação", "Evidências"):
+        table.add_column(column)
+    for finding in findings:
+        table.add_row(
+            Text(finding.id),
+            finding.severity.value,
+            Text(finding.title),
+            finding.status.value,
+            Text(
+                ", ".join(finding.evidence_ids + [item.name for item in finding.evidence_artifacts])
+                or "—"
+            ),
+        )
+    console.print(table)
+
+
+@app.command()
+def evidence(
+    run: Path = typer.Option(..., "--run", "-r", help="Diretório do run ou arquivo JSON."),
+    finding_id: str = typer.Option(..., "--finding", help="ID do finding."),
+    file: Path = typer.Option(..., "--file", help="Arquivo local de evidência."),
+) -> None:
+    """Vincula um arquivo já coletado e salva uma nova cópia do relatório."""
+    from anubis.config.settings import load_settings
+    from anubis.report.artifacts import attach_evidence, save_findings
+
+    findings = _read_report_findings(run)
+    try:
+        attach_evidence(findings, finding_id, file)
+        saved = save_findings(findings, load_settings().runs_dir)
+    except (OSError, ValueError) as exc:
+        error_console.print(f"não foi possível registrar a evidência: {exc}", markup=False)
+        raise typer.Exit(code=2) from exc
+    console.print(f"Relatório com evidência salvo em {saved}", markup=False)
+
+
+@app.command()
+def review(
+    run: Path = typer.Option(..., "--run", "-r", help="Diretório do run ou arquivo JSON."),
+    finding_id: str = typer.Option(..., "--finding", help="ID do finding."),
+    verdict: ReviewVerdict = typer.Option(..., "--verdict", help="Resultado da revisão manual."),
+    note: str = typer.Option(..., "--note", help="Justificativa da decisão."),
+) -> None:
+    """Registra uma revisão manual em uma nova cópia do relatório."""
+    from anubis.config.settings import load_settings
+    from anubis.report.artifacts import record_review, save_findings, select_finding
+
+    findings = _read_report_findings(run)
+    try:
+        record_review(select_finding(findings, finding_id), verdict, note)
+        saved = save_findings(findings, load_settings().runs_dir)
+    except (OSError, ValueError) as exc:
+        error_console.print(f"não foi possível registrar a revisão: {exc}", markup=False)
+        raise typer.Exit(code=2) from exc
+    console.print(f"Relatório com revisão salvo em {saved}", markup=False)
 
 
 @app.command()
@@ -113,43 +223,48 @@ def skills() -> None:
 @app.command()
 def report(
     run: Path = typer.Option(
-        ..., "--run", "-r", help="graph.json do run (ou diretório do run)."
+        ..., "--run", "-r", help="Diretório do run, graph.json ou relatório JSON."
     ),
-    fmt: str = typer.Option("md", "--format", "-f", help="sarif | md | json | csv | pdf."),
+    fmt: str = typer.Option(
+        "md", "--format", "-f", help="sarif | md | json | csv | pdf | sysreptor | html."
+    ),
     out: Path = typer.Option(
         None, "--out", "-o", help="Arquivo de saída (padrão: stdout para texto)."
     ),
 ) -> None:
     """Exporta os findings de um run no formato pedido."""
-    from anubis.graph.store import GraphStore
     from anubis.report.engine import EXPORT_FORMATS, export
 
     if fmt not in EXPORT_FORMATS:
-        console.print(f"[red]formato inválido[/]: {fmt} (use um de {', '.join(EXPORT_FORMATS)})")
+        formats = ", ".join(EXPORT_FORMATS)
+        error_console.print(f"formato inválido: {fmt} (use um de {formats})", markup=False)
         raise typer.Exit(code=2)
 
-    graph_path = run / "graph.json" if run.is_dir() else run
-    if not graph_path.exists():
-        console.print(f"[red]run não encontrado[/]: {graph_path}")
-        raise typer.Exit(code=2)
-
-    store = GraphStore.load(graph_path)
-    findings = list(store.graph.findings.values())
-    data = export(findings, fmt)
-
-    if out is not None:
-        out.write_bytes(data)
-        console.print(f"[green]relatório escrito[/]: {out} ({len(findings)} finding(s), {fmt}).")
-        return
-    if fmt == "pdf":
+    if fmt == "pdf" and out is None:
         console.print("[yellow]pdf é binário[/]: use --out para gravar em arquivo.")
         raise typer.Exit(code=2)
-    console.print(data.decode("utf-8"))
+    findings = _read_report_findings(run)
+    try:
+        data = export(findings, fmt)
+        if out is not None:
+            out.write_bytes(data)
+    except (OSError, ValueError) as exc:
+        error_console.print(f"não foi possível exportar o relatório: {exc}", markup=False)
+        raise typer.Exit(code=2) from exc
+    if out is not None:
+        console.print(f"relatório escrito: {out} ({len(findings)} finding(s), {fmt}).", markup=False)
+        return
+    typer.echo(data.decode("utf-8"))
 
 
-def _not_implemented(cmd: str) -> int:
-    console.print(f"[red]`anubis {cmd}` ainda não implementado[/] (ver INSTRUCTIONS.md).")
-    return 2
+def _read_report_findings(run: Path) -> list[Finding]:
+    from anubis.report.artifacts import load_findings
+
+    try:
+        return load_findings(run)
+    except (OSError, ValueError) as exc:
+        error_console.print(str(exc), markup=False)
+        raise typer.Exit(code=2) from exc
 
 
 def main() -> None:

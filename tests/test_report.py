@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 from typer.testing import CliRunner
 
 from anubis.cli import main as cli_main
-from anubis.graph.models import Finding, Severity, VerificationStatus
+from anubis.graph.models import Finding, IntentStatus, Severity, VerificationStatus
 from anubis.graph.store import GraphStore
+from anubis.interface.viewer import live as live_viewer
+from anubis.report.artifacts import attach_evidence, load_findings, save_findings
 from anubis.report.engine import EXPORT_FORMATS, export, sort_findings, summarize
 from anubis.report.pdf import text_pdf
 from anubis.report.scoring import score_from_vector, severity_from_score, severity_rank
@@ -175,3 +179,86 @@ def test_cli_report_formato_invalido(tmp_path: Path) -> None:
         cli_main.app, ["report", "--run", str(run_dir), "--format", "docx"]
     )
     assert out.exit_code == 2
+
+
+def test_evidence_round_trip_and_html_escaping(tmp_path: Path) -> None:
+    evidence = tmp_path / "review.txt"
+    evidence.write_bytes(b"reviewed file")
+    findings = [Finding(id="F-1", title="<script>example</script>", severity=Severity.LOW)]
+    attach_evidence(findings, "F-1", evidence)
+    attach_evidence(findings, "F-1", evidence)
+    report = save_findings(findings, tmp_path)
+    saved = load_findings(report.parent)
+    assert len(saved[0].evidence_artifacts) == 1
+    assert saved[0].evidence_artifacts[0].size_bytes == 13
+    assert saved[0].status is VerificationStatus.UNVERIFIED
+
+    html = tmp_path / "report.html"
+    args = ["view", str(report), "--html", str(html)]
+    result = CliRunner().invoke(cli_main.app, args)
+    assert result.exit_code == 0, result.output
+    page = html.read_text(encoding="utf-8")
+    assert "&lt;script&gt;example&lt;/script&gt;" in page
+    assert "<script>" not in page
+    assert saved[0].evidence_artifacts[0].sha256 in page
+    assert CliRunner().invoke(cli_main.app, args).exit_code == 2
+
+
+def test_cli_manual_review_preserves_original(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANUBIS_RUNS_DIR", str(tmp_path / "reviews"))
+    finding = Finding(id="F-1", title="Configuração", severity=Severity.LOW)
+    original = save_findings([finding], tmp_path)
+    args = ["review", "--run", str(original), "--finding", "F-1", "--verdict", "fixed"]
+    cli = CliRunner()
+    assert cli.invoke(cli_main.app, [*args, "--note", "  "]).exit_code == 2
+    result = cli.invoke(cli_main.app, [*args, "--note", "Configuração revisada"])
+    assert result.exit_code == 0, result.output
+    (updated,) = (tmp_path / "reviews").glob("reports/*/findings.json")
+    reviewed = load_findings(updated)[0]
+    assert reviewed.reviews[0].verdict.value == "fixed"
+    assert reviewed.status == finding.status
+    assert load_findings(original)[0].reviews == []
+    assert b"Configura\xc3\xa7\xc3\xa3o revisada" in export([reviewed], "html")
+
+
+def test_live_view_reads_saved_agent_snapshot(tmp_path: Path) -> None:
+    store = GraphStore.create(tmp_path, "viewer-demo")
+    intent = store.add_intent(role="reviewer", objective="Revisar configuração")
+    store.update_intent(intent.id, status=IntentStatus.IN_PROGRESS, agent="review-worker")
+    graph = store.save()
+
+    result = CliRunner().invoke(
+        cli_main.app, ["view", str(graph.parent), "--live"], env={"COLUMNS": "120"}
+    )
+    assert result.exit_code == 0, result.output
+    assert "review-worker" in result.output
+    assert "in_progress" in result.output
+
+
+def test_live_view_refreshes_after_snapshot_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = GraphStore.create(tmp_path, "viewer-demo")
+    intent = store.add_intent(role="reviewer", objective="Revisar configuração")
+    store.save()
+    output = io.StringIO()
+    console = Console(file=output, force_terminal=True, width=120)
+    cycles = 0
+
+    def next_snapshot(_seconds: float) -> None:
+        nonlocal cycles
+        if cycles:
+            raise KeyboardInterrupt
+        cycles += 1
+        store.update_intent(intent.id, status=IntentStatus.DONE, agent="review-worker")
+        store.save()
+
+    monkeypatch.setattr(live_viewer, "sleep", next_snapshot)
+    with pytest.raises(KeyboardInterrupt):
+        live_viewer.follow_run(store.path, console)
+    rendered = output.getvalue()
+    assert "pending" in rendered
+    assert "done" in rendered
+    assert "review-worker" in rendered
