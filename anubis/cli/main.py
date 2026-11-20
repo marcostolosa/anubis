@@ -150,7 +150,7 @@ def auth_status_command() -> None:
     for column in ("Backend", "CLI", "Login", "Plano"):
         table.add_column(column)
     for provider in ("codex", "claude"):
-        status = auth_status(provider)  # type: ignore[arg-type]
+        status = auth_status(provider)
         table.add_row(
             provider,
             "instalado" if status["installed"] else "ausente",
