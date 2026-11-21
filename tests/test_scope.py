@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from anubis.guard.scope import Scope
 
@@ -33,10 +35,14 @@ def test_load_preenche_campos(tmp_path: Path) -> None:
 
 
 def test_is_valid_exige_client_alvo_e_assinatura() -> None:
-    assert Scope(client="Acme", in_scope=["x.com"], authorized_by="z").is_valid()
-    assert not Scope(client="", in_scope=["x.com"], authorized_by="z").is_valid()
-    assert not Scope(client="Acme", in_scope=[], authorized_by="z").is_valid()
-    assert not Scope(client="Acme", in_scope=["x.com"], authorized_by=None).is_valid()
+    valid = {"window": "2026-11-01..2026-11-30", "authorized_by": "z"}
+    assert Scope(client="Acme", in_scope=["x.com"], **valid).is_valid()
+    assert not Scope(client="", in_scope=["x.com"], **valid).is_valid()
+    assert not Scope(client="Acme", in_scope=[], **valid).is_valid()
+    assert not Scope(
+        client="Acme", in_scope=["x.com"], window=valid["window"], authorized_by=None
+    ).is_valid()
+    assert not Scope(client="Acme", in_scope=["x.com"], authorized_by="z").is_valid()
 
 
 def test_allows_glob_de_subdominio(tmp_path: Path) -> None:
@@ -60,3 +66,61 @@ def test_out_of_scope_tem_precedencia(tmp_path: Path) -> None:
 def test_alvo_nao_listado_e_negado(tmp_path: Path) -> None:
     scope = Scope.load(_write(tmp_path))
     assert not scope.allows("https://evil.test/")
+
+
+def test_janela_de_datas_inclusiva() -> None:
+    scope = Scope(
+        client="Acme",
+        in_scope=["x.com"],
+        authorized_by="z",
+        window="2026-11-01..2026-11-30",
+        timezone="America/Sao_Paulo",
+    )
+    now = datetime(2026, 11, 21, 12, tzinfo=ZoneInfo("America/Sao_Paulo"))
+    assert scope.is_active(now)
+    assert not scope.is_active(
+        datetime(2026, 12, 1, 0, tzinfo=ZoneInfo("America/Sao_Paulo"))
+    )
+
+
+def test_janela_diaria_cruza_meia_noite() -> None:
+    scope = Scope(
+        client="Acme",
+        in_scope=["x.com"],
+        authorized_by="z",
+        window="22:00-02:00",
+        timezone="UTC",
+    )
+    assert scope.is_active(datetime(2026, 11, 21, 23, tzinfo=ZoneInfo("UTC")))
+    assert scope.is_active(datetime(2026, 11, 22, 1, tzinfo=ZoneInfo("UTC")))
+    assert not scope.is_active(datetime(2026, 11, 22, 12, tzinfo=ZoneInfo("UTC")))
+
+
+def test_janela_estruturada_iso8601() -> None:
+    scope = Scope(
+        client="Acme",
+        in_scope=["x.com"],
+        authorized_by="z",
+        window={
+            "start": "2026-11-21T09:00:00-03:00",
+            "end": "2026-11-21T18:00:00-03:00",
+            "timezone": "America/Sao_Paulo",
+        },
+        timezone="America/Sao_Paulo",
+    )
+    active, reason = scope.window_status(
+        datetime(2026, 11, 21, 12, tzinfo=ZoneInfo("America/Sao_Paulo"))
+    )
+    assert active, reason
+
+
+def test_janela_invalida_falha_fechado() -> None:
+    scope = Scope(
+        client="Acme",
+        in_scope=["x.com"],
+        authorized_by="z",
+        window="sempre",
+    )
+    active, reason = scope.window_status()
+    assert not active
+    assert "inválido" in reason

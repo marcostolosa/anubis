@@ -161,6 +161,31 @@ def auth_status_command() -> None:
 
 
 @app.command()
+def doctor() -> None:
+    """Valida configuração e dependências locais sem iniciar um scan."""
+    from rich.table import Table
+
+    from anubis.config.settings import load_settings
+    from anubis.diagnostics import CheckStatus, doctor_ready, run_doctor
+
+    checks = run_doctor(load_settings())
+    table = Table(title="ANUBIS preflight")
+    for column in ("Check", "Status", "Detalhe"):
+        table.add_column(column)
+    colors = {
+        CheckStatus.OK: "green",
+        CheckStatus.WARN: "yellow",
+        CheckStatus.FAIL: "red",
+    }
+    for check in checks:
+        color = colors[check.status]
+        table.add_row(check.name, f"[{color}]{check.status.value}[/]", check.detail)
+    console.print(table)
+    if not doctor_ready(checks):
+        raise typer.Exit(code=2)
+
+
+@app.command()
 def view(
     run: Path = typer.Argument(..., help="Diretório do run ou arquivo JSON."),
     html: Path | None = typer.Option(None, "--html", help="Grava uma página HTML local."),

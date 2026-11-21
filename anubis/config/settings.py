@@ -12,11 +12,19 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_ENV_FILE = ".env"
+
 
 class LLMSettings(BaseSettings):
     """Camada ③ - gateway de LLM."""
 
-    model_config = SettingsConfigDict(env_prefix="ANUBIS_LLM_")
+    model_config = SettingsConfigDict(
+        env_prefix="ANUBIS_LLM_",
+        env_file=_ENV_FILE,
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
 
     backend: Literal["api", "codex", "claude"] = Field(
         "api",
@@ -50,17 +58,41 @@ class LLMSettings(BaseSettings):
 class SandboxSettings(BaseSettings):
     """Camada ④ - execução."""
 
-    model_config = SettingsConfigDict(env_prefix="ANUBIS_SANDBOX_")
+    model_config = SettingsConfigDict(
+        env_prefix="ANUBIS_SANDBOX_",
+        env_file=_ENV_FILE,
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
 
     image: str = Field("anubis/sandbox-kali:latest", description="Imagem Docker do sandbox.")
-    network: str = Field("anubis-egress", description="Rede Docker com egress controlado.")
+    network: str = Field("anubis-egress", description="Rede Docker dedicada aos scans.")
+    auto_create_network: bool = Field(
+        True, description="Criar a rede Docker dedicada quando ela ainda não existir."
+    )
+    network_internal: bool = Field(
+        False,
+        description=(
+            "Criar a rede sem egress externo. Use true para labs totalmente internos; "
+            "o target precisa ser alcançável nessa rede."
+        ),
+    )
+    memory_limit: str = Field("2g", description="Limite de memória por sandbox Docker.")
+    pids_limit: int = Field(512, ge=64, description="Limite de processos por sandbox.")
     ephemeral: bool = Field(True, description="Descartar o container ao fim do scan.")
 
 
 class GuardSettings(BaseSettings):
     """Camada ⑥ - guarda-rails (ver anubis.guard)."""
 
-    model_config = SettingsConfigDict(env_prefix="ANUBIS_GUARD_")
+    model_config = SettingsConfigDict(
+        env_prefix="ANUBIS_GUARD_",
+        env_file=_ENV_FILE,
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
 
     command_budget: int = Field(
         0, description="Teto de comandos de sandbox por scan (0 = sem teto)."
@@ -76,7 +108,14 @@ class GuardSettings(BaseSettings):
 class Settings(BaseSettings):
     """Configuração raiz do ANUBIS."""
 
-    model_config = SettingsConfigDict(env_prefix="ANUBIS_", env_nested_delimiter="__")
+    model_config = SettingsConfigDict(
+        env_prefix="ANUBIS_",
+        env_nested_delimiter="__",
+        env_file=_ENV_FILE,
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
 
     runs_dir: Path = Field(Path("anubis_runs"), description="Diretório de saída dos runs.")
     database_url: str = Field(

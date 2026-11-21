@@ -9,11 +9,14 @@ preguiçoso para que o módulo importe mesmo sem o pacote instalado.
 
 from __future__ import annotations
 
+import logging
 import threading
 from dataclasses import dataclass
 from typing import Any
 
 from anubis.config.settings import SandboxSettings
+
+logger = logging.getLogger(__name__)
 
 
 class SandboxError(RuntimeError):
@@ -49,7 +52,7 @@ class Sandbox:
         self.container_id: str | None = None
 
     def start(self) -> str:
-        """Sobe o container (mantido vivo com ``sleep infinity``) e retorna o id."""
+        """Garante a rede dedicada, sobe o container e retorna seu id."""
         try:
             import docker
         except ImportError as exc:  # pragma: no cover - depende do extra [sandbox]
@@ -59,6 +62,8 @@ class Sandbox:
 
         try:
             self._client = docker.from_env()
+            self._client.ping()
+            self._ensure_network(docker)
             self._container = self._client.containers.run(
                 self.settings.image,
                 command=["sleep", "infinity"],
@@ -66,12 +71,46 @@ class Sandbox:
                 network=self.settings.network,
                 tty=False,
                 auto_remove=False,
+                cap_drop=["ALL"],
+                cap_add=["NET_RAW", "NET_ADMIN"],
+                security_opt=["no-new-privileges:true"],
+                mem_limit=self.settings.memory_limit,
+                pids_limit=self.settings.pids_limit,
+                labels={
+                    "io.anubis.role": "sandbox",
+                    "io.anubis.ephemeral": str(self.settings.ephemeral).lower(),
+                },
             )
         except Exception as exc:  # noqa: BLE001 - qualquer erro do docker vira SandboxError
             raise SandboxError(f"falha ao iniciar o sandbox: {exc}") from exc
 
         self.container_id = self._container.id
         return self.container_id
+
+    def _ensure_network(self, docker_mod: Any) -> None:
+        """Obtém ou cria a rede dedicada com política explícita de egress."""
+        try:
+            self._client.networks.get(self.settings.network)
+            return
+        except docker_mod.errors.NotFound:
+            if not self.settings.auto_create_network:
+                raise SandboxError(
+                    f"rede Docker {self.settings.network!r} ausente; "
+                    "crie-a ou ligue ANUBIS_SANDBOX_AUTO_CREATE_NETWORK"
+                ) from None
+
+        self._client.networks.create(
+            self.settings.network,
+            driver="bridge",
+            internal=self.settings.network_internal,
+            check_duplicate=True,
+            labels={
+                "io.anubis.managed": "true",
+                "io.anubis.network-policy": (
+                    "internal" if self.settings.network_internal else "egress"
+                ),
+            },
+        )
 
     def exec(self, command: str, timeout: int = 120) -> ExecResult:
         """Executa ``command`` dentro do container e devolve stdout/stderr.
@@ -118,16 +157,16 @@ class Sandbox:
             self._container.stop(timeout=5)
             if self.settings.ephemeral:
                 self._container.remove(force=True)
-        except Exception:  # noqa: BLE001, S110 - cleanup best-effort, não deve derrubar o scan
-            pass
+        except Exception as exc:  # noqa: BLE001 - cleanup best-effort
+            logger.debug("falha ao parar/remover sandbox: %s", type(exc).__name__)
         finally:
             self._container = None
             self.container_id = None
             if self._client is not None:
                 try:
                     self._client.close()
-                except Exception:  # noqa: BLE001, S110 - cleanup best-effort
-                    pass
+                except Exception as exc:  # noqa: BLE001 - cleanup best-effort
+                    logger.debug("falha ao fechar cliente Docker: %s", type(exc).__name__)
                 self._client = None
 
     def __enter__(self) -> Sandbox:

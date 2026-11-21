@@ -8,11 +8,16 @@ from __future__ import annotations
 
 import fnmatch
 import ipaddress
+import re
 from dataclasses import dataclass, field
+from datetime import date, datetime, time
 from pathlib import Path
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
+
+WindowSpec = str | dict[str, str]
 
 
 def _target_host(target: str) -> str:
@@ -57,23 +62,58 @@ class Scope:
     client: str
     in_scope: list[str] = field(default_factory=list)   # hosts/domínios/CIDRs permitidos
     out_of_scope: list[str] = field(default_factory=list)
-    window: str | None = None                            # janela autorizada
+    window: WindowSpec | None = None                     # janela autorizada
+    timezone: str = "UTC"                                # IANA timezone da janela
     authorized_by: str | None = None                     # quem assinou a RoE
 
     @classmethod
     def load(cls, path: Path) -> Scope:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        window = data.get("window")
+        window_timezone = window.get("timezone") if isinstance(window, dict) else None
         return cls(
             client=data.get("client", ""),
             in_scope=list(data.get("in_scope", [])),
             out_of_scope=list(data.get("out_of_scope", [])),
-            window=data.get("window"),
+            window=window,
+            timezone=str(data.get("timezone") or window_timezone or "UTC"),
             authorized_by=data.get("authorized_by"),
         )
 
     def is_valid(self) -> bool:
-        """RoE mínima: cliente, pelo menos 1 alvo e assinatura de autorização."""
-        return bool(self.client and self.in_scope and self.authorized_by)
+        """RoE mínima: identidade, alvo, janela e assinatura de autorização."""
+        return bool(self.client and self.in_scope and self.window and self.authorized_by)
+
+    def window_status(self, now: datetime | None = None) -> tuple[bool, str]:
+        """Valida a janela e informa se ``now`` está autorizado.
+
+        Formatos aceitos:
+
+        - ``YYYY-MM-DD..YYYY-MM-DD`` (datas inclusivas);
+        - ``HH:MM-HH:MM`` (janela diária, inclusive cruzando meia-noite);
+        - mapping ``{start: <ISO-8601>, end: <ISO-8601>, timezone: <IANA>}``.
+        """
+        if not self.window:
+            return False, "RoE sem janela de autorização"
+        try:
+            zone = ZoneInfo(self.timezone)
+        except ZoneInfoNotFoundError:
+            return False, f"timezone inválido na RoE: {self.timezone!r}"
+
+        current = now or datetime.now(zone)
+        current = (
+            current.replace(tzinfo=zone)
+            if current.tzinfo is None
+            else current.astimezone(zone)
+        )
+
+        if isinstance(self.window, dict):
+            return _structured_window_status(self.window, current, zone)
+        return _text_window_status(str(self.window).strip(), current)
+
+    def is_active(self, now: datetime | None = None) -> bool:
+        """Retorna ``True`` somente dentro de uma janela válida da RoE."""
+        return self.window_status(now)[0]
 
     def allows(self, target: str) -> bool:
         """Casa ``target`` contra in_scope/out_of_scope (host, CIDR, glob).
@@ -85,3 +125,71 @@ class Scope:
         if any(_matches(target, p) for p in self.out_of_scope):
             return False
         return any(_matches(target, p) for p in self.in_scope)
+
+
+def _structured_window_status(
+    window: dict[str, str], current: datetime, zone: ZoneInfo
+) -> tuple[bool, str]:
+    start_raw = str(window.get("start") or "").strip()
+    end_raw = str(window.get("end") or "").strip()
+    if not start_raw or not end_raw:
+        return False, "janela estruturada exige start e end"
+    try:
+        start = _parse_boundary(start_raw, zone, end=False)
+        end = _parse_boundary(end_raw, zone, end=True)
+    except ValueError as exc:
+        return False, f"janela ISO-8601 inválida: {exc}"
+    if end < start:
+        return False, "janela inválida: end anterior a start"
+    if current < start:
+        return False, f"janela ainda não iniciou ({start.isoformat()})"
+    if current > end:
+        return False, f"janela expirou ({end.isoformat()})"
+    return True, f"janela ativa até {end.isoformat()}"
+
+
+def _parse_boundary(value: str, zone: ZoneInfo, *, end: bool) -> datetime:
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        parsed_date = date.fromisoformat(value)
+        boundary = time.max if end else time.min
+        return datetime.combine(parsed_date, boundary, tzinfo=zone)
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed.replace(tzinfo=zone) if parsed.tzinfo is None else parsed.astimezone(zone)
+
+
+def _text_window_status(window: str, current: datetime) -> tuple[bool, str]:
+    if ".." in window:
+        start_raw, end_raw = (part.strip() for part in window.split("..", 1))
+        try:
+            start_date = date.fromisoformat(start_raw)
+            end_date = date.fromisoformat(end_raw)
+        except ValueError:
+            return False, "janela de datas inválida; use YYYY-MM-DD..YYYY-MM-DD"
+        if end_date < start_date:
+            return False, "janela inválida: data final anterior à inicial"
+        if start_date <= current.date() <= end_date:
+            return True, f"janela ativa até {end_date.isoformat()}"
+        return False, (
+            f"fora da janela de datas {start_date.isoformat()}..{end_date.isoformat()}"
+        )
+
+    match = re.fullmatch(r"(\d{2}:\d{2})-(\d{2}:\d{2})", window)
+    if match:
+        try:
+            start_time = time.fromisoformat(match.group(1))
+            end_time = time.fromisoformat(match.group(2))
+        except ValueError:
+            return False, "janela diária inválida; use HH:MM-HH:MM"
+        current_time = current.timetz().replace(tzinfo=None)
+        active = (
+            start_time <= current_time <= end_time
+            if start_time <= end_time
+            else current_time >= start_time or current_time <= end_time
+        )
+        return (
+            (True, f"janela diária ativa ({window}, {current.tzinfo})")
+            if active
+            else (False, f"fora da janela diária {window} ({current.tzinfo})")
+        )
+
+    return False, "formato de janela inválido"

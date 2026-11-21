@@ -4,9 +4,9 @@ Contexto interno para o Claude e o Codex enquanto o repo estiver privado.
 Na preparação do MVP público, mover as informações úteis para os guias
 públicos e retirar este arquivo.
 
-## Base do trabalho
+## Estado consolidado
 
-- `master` foi atualizada até `744ad05`. O roadmap está em
+- `master` foi atualizada até `e1ebd78`. O roadmap está em
   `INSTRUCTIONS.md` e o diagrama em `docs/arquitetura-anubis.html`.
 - A CLI tem comandos de scan, listagem de skills e exportação de relatórios.
   O runner tem modos com um agente ou vários, gateway LiteLLM, sandbox
@@ -18,7 +18,10 @@ públicos e retirar este arquivo.
   comando `anubis report` e exportação JSON, CSV, Markdown, SARIF e PDF.
 - A branch remota `origin/claude/phase-6-ci-mcp-f65f36` tem dois commits
   próprios até `1709e93`, com mudanças de CI, MCP e importação de
-  resultados. Eles ainda não fazem parte da `master`.
+  resultados. Eles ainda não fazem parte da `master` e devem ser portados
+  seletivamente, porque divergem da CLI, settings e runner atuais.
+- O repositório possui 77 skills e 126 testes. O CI executa Ruff, mypy em
+  todo o pacote e pytest sobre Python 3.12.
 
 ## Entrega local
 
@@ -68,3 +71,85 @@ públicos e retirar este arquivo.
 - A associação de evidências é feita pelo operador em arquivos já coletados.
 - A plataforma Cloud/PTaaS segue no roadmap, incluindo multi-tenancy,
   RBAC, agendamento e API.
+
+## Plano executivo para fechar o MVP
+
+Objetivo: entregar um scan autorizado reproduzível de ponta a ponta, com
+execução isolada, evidência vinculada, modos de CI e extensibilidade MCP. Um
+item só pode ser marcado como concluído após teste automatizado e validação do
+caminho real relevante; mocks isolados não bastam para os gates P0.
+
+### P0 — execução real e fronteiras de segurança
+
+- [ ] **Sandbox reproduzível:** finalizar a imagem Kali, fixar ferramentas
+  essenciais e adicionar healthcheck/preflight do arsenal.
+- [x] **Rede de execução (bootstrap):** criar a rede `anubis-egress` automaticamente,
+  documentar a política e falhar com diagnóstico acionável quando Docker ou a
+  imagem estiverem indisponíveis. A restrição por destino ainda depende do gate
+  e será reforçada junto da política de egress.
+- [x] **Configuração local:** carregar `.env` explicitamente e adicionar
+  validação de configuração sem imprimir segredos.
+- [ ] **Proxy de evidência:** rotear HTTP(S) do sandbox pelo mitmproxy, instalar
+  a CA no container quando habilitado, preservar flows e ligar evidências aos
+  findings sem associação manual frágil.
+- [ ] **RoE efetiva:** a janela temporal já é validada; falta aplicar escopo
+  também na camada de rede; parsing de comando continua sendo defesa adicional,
+  não a fronteira principal.
+- [ ] **Teste E2E:** subir um alvo de laboratório local, executar um scan real
+  pelo Docker e comprovar teardown, escopo, evidência e relatório.
+
+### P1 — toolset operacional e ciclo do finding
+
+- [ ] Implementar `agent_browser`, `python_runtime`, editor de arquivo seguro,
+  `finding_recorder`, `reporting`, `todo` e `wait_for_user` com schemas,
+  permissões por papel e testes de boundary.
+- [ ] Corrigir o lifecycle de `reporter` e `retester`, incluindo encerramento
+  consistente via `agent_finish`, reteste reproducible/fixed/cannot-confirm e
+  persistência no dual-graph.
+- [ ] Promover notas e resultados importantes para o grafo; limitar payloads,
+  concorrência e crescimento de contexto em scans longos.
+- [ ] Medir latência, tokens e estabilidade de API/Codex/Claude em uma matriz
+  single-agent e multiagente.
+
+### P1 — Fase 6
+
+- [ ] Portar os commits `d54209c` e `1709e93` por subsistema, sem merge cego.
+- [ ] Entregar modos `quick`, `balanced`, `deep` e `diff` com comportamento
+  validado, seleção de arquivos alterados e exit codes de CI estáveis.
+- [ ] Integrar cliente MCP stdio/HTTP/SSE com timeout, limites de payload,
+  allowlist e fronteira de saída não confiável.
+- [ ] Integrar ingestão de Semgrep, Nuclei, SARIF e scanners externos com
+  dedupe, proveniência e validação de schema.
+- [ ] Adicionar workflow E2E opcional para Docker e fixtures determinísticas
+  sem expor credenciais nem executar contra alvos externos.
+
+### P2 — produto e operação
+
+- [x] Comando `anubis doctor` para Docker, imagem, rede, CLIs de assinatura,
+  mitmproxy e configuração, sem efeitos colaterais nem exposição de segredos.
+- [ ] Estender `anubis doctor` com inspeção profunda e versionada das ferramentas
+  do arsenal dentro da imagem.
+- [ ] Viewer web local somente leitura com timeline de agentes, cobertura,
+  findings e referências de evidência.
+- [ ] Telemetria local opt-in, logs estruturados, redaction de segredos e
+  correlação por run/agent/tool-call.
+- [ ] Guia de instalação, quickstart de laboratório, troubleshooting, política
+  de release e pacote versionado.
+- [ ] Validar importação real no SysReptor e documentar o design suportado.
+
+### Fase 7 — somente depois dos gates do MVP
+
+- [ ] API REST, persistência PostgreSQL, multi-tenancy, RBAC, scheduling,
+  cofre de credenciais, dashboard e trilha de auditoria da plataforma PTaaS.
+
+## Gates obrigatórios de qualidade
+
+- Ruff, mypy estrito, Bandit e suíte pytest verdes.
+- Testes negativos para bypass de escopo, autorização expirada, timeout,
+  payload inválido, prompt injection em tool output e falha parcial de teardown.
+- Nenhum segredo em logs, exceptions, relatórios, snapshots ou fixtures.
+- Todo finding verificado deve apontar para PoC/evidência reproduzível; ausência
+  de evidência mantém o finding como não verificado.
+- Mudanças em sandbox, proxy ou rede exigem teste de integração real e caminho
+  de cleanup idempotente.
+- `master` só recebe blocos pequenos, revisáveis e com handoff atualizado.

@@ -165,7 +165,12 @@ def _authorize(request: ScanRequest, settings: Settings) -> tuple[Scope | None, 
     if scope is None:
         return None, "autorização exigida: forneça um arquivo de escopo/RoE (--scope)."
     if not scope.is_valid():
-        return None, "RoE inválida: exige client, ao menos 1 alvo in_scope e authorized_by."
+        return None, (
+            "RoE inválida: exige client, ao menos 1 alvo in_scope, window e authorized_by."
+        )
+    active, window_reason = scope.window_status()
+    if not active:
+        return None, f"RoE fora da janela autorizada: {window_reason}"
     if not scope.allows(request.target):
         return None, f"alvo fora de escopo: {request.target}"
     return scope, None
