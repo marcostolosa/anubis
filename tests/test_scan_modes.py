@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from anubis.config.settings import Settings, apply_scan_mode
 from anubis.core import runner
 from anubis.core.runner import ScanRequest
@@ -92,6 +94,11 @@ def test_git_changed_files(tmp_path: Path) -> None:
     assert "b.txt" in changed
 
 
-def test_git_changed_files_sem_git_retorna_vazio(tmp_path: Path) -> None:
-    # Diretorio sem repositorio git: comando falha, helper degrada para lista vazia.
-    assert runner.git_changed_files("HEAD~1", repo=tmp_path) == []
+def test_git_changed_files_falha_fechado_fora_de_repo(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="git diff falhou"):
+        runner.git_changed_files("HEAD~1", repo=tmp_path)
+
+
+def test_git_changed_files_recusa_ref_opcao() -> None:
+    with pytest.raises(ValueError, match="referência git inválida"):
+        runner.git_changed_files("--output=/tmp/nao")

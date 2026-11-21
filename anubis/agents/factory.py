@@ -252,6 +252,7 @@ def build_agent(
     gateway: LLMGateway,
     scope_text: str = "(escopo não informado)",
     tool_names: tuple[str, ...] = PHASE1_TOOLS,
+    mcp_connections: list[str] | None = None,
 ) -> Agent:
     """Constrói o agente da fase 1 para o papel dado.
 
@@ -260,7 +261,9 @@ def build_agent(
     - liga o gateway como backend de LLM.
     """
     tools = {name: get_tool(name) for name in tool_names}
-    instructions = _render_system_prompt(role, scope_text, list(tool_names))
+    instructions = _render_system_prompt(
+        role, scope_text, list(tool_names), mcp_connections=mcp_connections
+    )
     return Agent(
         name=role.value,
         role=role,

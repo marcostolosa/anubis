@@ -64,7 +64,7 @@ entrada -> orquestração -> LLM (gateway) -> execução (sandbox) -> estado -> 
 ## Instalação (dev)
 
 ```bash
-pip install -e ".[dev,sandbox,db]"
+pip install -e ".[dev,sandbox,mcp,db]"
 anubis --help
 ```
 
@@ -90,6 +90,30 @@ Para deixar permanente, use `ANUBIS_LLM_BACKEND=codex` ou
 `ANUBIS_LLM_SUBSCRIPTION_MODEL`; vazio respeita o padrão da conta. Os CLIs são
 executados sem ferramentas próprias: toda ação continua passando pelo sandbox e
 pelos guards do ANUBIS.
+
+## CI, MCP e ingestão
+
+Os modos `quick`, `balanced` e `deep` ajustam budgets e paralelismo. Em CI,
+`--diff` restringe o contexto aos arquivos alterados e falha fechado se a base
+Git for inválida:
+
+```bash
+anubis scan -n --scan-mode quick --diff --diff-base origin/master \
+  --target ./repo --scope scope.yml
+```
+
+MCP é opt-in. Instale o extra `mcp`, configure o JSON em
+`ANUBIS_MCP_CONFIG_PATH`, liste nominalmente os servidores em
+`ANUBIS_MCP_ALLOWED_SERVERS` e só então use `--mcp`. Saídas remotas são marcadas
+como não confiáveis, limitadas e continuam sujeitas à RoE.
+
+Resultados externos podem alimentar o dual-graph com IDs determinísticos:
+
+```bash
+anubis ingest --scanner semgrep --file semgrep.json --run anubis_runs/meu-run/graph.json
+anubis ingest --scanner sarif --file results.sarif --run anubis_runs/meu-run/graph.json
+anubis ingest --scanner nuclei --file nuclei.jsonl --run anubis_runs/meu-run/graph.json
+```
 
 ## Status
 

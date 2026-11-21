@@ -123,3 +123,75 @@ def test_ingest_scanner_invalido(tmp_path: Path) -> None:
         assert "desconhecido" in str(exc)
     else:  # pragma: no cover - deve levantar
         raise AssertionError("esperava ValueError")
+
+
+def test_ingest_nuclei_deduplica_reimportacao(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    first = ingest("nuclei", _NUCLEI_JSONL, store)
+    second = ingest("nuclei", _NUCLEI_JSONL, store)
+    assert first.findings == 2
+    assert second.findings == 0
+    assert second.skipped == 2
+    assert len(store.graph.findings) == 2
+
+
+def test_ingest_semgrep(tmp_path: Path) -> None:
+    payload = json.dumps(
+        {
+            "results": [
+                {
+                    "check_id": "python.lang.security.audit.exec-used",
+                    "path": "app.py",
+                    "start": {"line": 7},
+                    "extra": {
+                        "message": "Uso perigoso de exec",
+                        "severity": "ERROR",
+                        "lines": "exec(user_input)",
+                        "metadata": {"owasp": ["A03:2021"]},
+                    },
+                }
+            ]
+        }
+    )
+    store = _store(tmp_path)
+    result = ingest("semgrep", payload, store)
+    finding = next(iter(store.graph.findings.values()))
+    assert result.findings == 1
+    assert finding.severity == Severity.HIGH
+    assert finding.affected_components == ["app.py:7"]
+    assert finding.owasp == "A03:2021"
+
+
+def test_ingest_sarif(tmp_path: Path) -> None:
+    payload = json.dumps(
+        {
+            "version": "2.1.0",
+            "runs": [
+                {
+                    "tool": {"driver": {"name": "CodeQL"}},
+                    "results": [
+                        {
+                            "ruleId": "js/sql-injection",
+                            "level": "error",
+                            "message": {"text": "SQL injection"},
+                            "locations": [
+                                {
+                                    "physicalLocation": {
+                                        "artifactLocation": {"uri": "src/db.js"},
+                                        "region": {"startLine": 42},
+                                    }
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    store = _store(tmp_path)
+    result = ingest("sarif", payload, store)
+    finding = next(iter(store.graph.findings.values()))
+    assert result.findings == 1
+    assert finding.severity == Severity.HIGH
+    assert finding.affected_components == ["src/db.js:42"]
+    assert "CodeQL" in finding.summary

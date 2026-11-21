@@ -23,9 +23,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import re
 import threading
 from collections.abc import Iterable, Sequence
 from concurrent.futures import Future
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,11 +37,14 @@ from pydantic import BaseModel, Field
 
 from anubis.tools.base import register, unregister
 
+logger = logging.getLogger(__name__)
+
 #: Transportes suportados pelo cliente.
 STDIO = "stdio"
 HTTP = "http"
 SSE = "sse"
 _VALID_TRANSPORTS = frozenset({STDIO, HTTP, SSE})
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 
 class MCPUnavailableError(RuntimeError):
@@ -65,6 +71,10 @@ class MCPServerConfig(BaseModel):
     def validated(self) -> MCPServerConfig:
         """Valida a coerencia do transporte; levanta :class:`MCPConfigError`."""
         transport = self.transport.strip().lower()
+        if not _SAFE_NAME.fullmatch(self.name):
+            raise MCPConfigError(
+                f"servidor {self.name!r}: nome deve usar apenas letras, números, _ ou -"
+            )
         if transport not in _VALID_TRANSPORTS:
             raise MCPConfigError(
                 f"servidor {self.name!r}: transporte invalido {self.transport!r} "
@@ -94,7 +104,10 @@ class RemoteTool:
 
 def namespaced_name(server: str, tool_name: str) -> str:
     """Compoe o nome namespaceado de uma tool remota."""
-    return f"{server}_{tool_name}"
+    safe_tool = re.sub(r"[^A-Za-z0-9_-]", "_", tool_name)[:31]
+    if not safe_tool:
+        raise MCPConfigError("tool MCP sem nome válido")
+    return f"{server}_{safe_tool}"[:64]
 
 
 def load_server_configs(path: Path) -> list[MCPServerConfig]:
@@ -135,6 +148,8 @@ def register_remote_tools(
     server: str,
     tools: Iterable[RemoteTool],
     caller: Any,
+    *,
+    max_output_bytes: int = 262_144,
 ) -> list[str]:
     """Registra tools remotas no catalogo do ANUBIS com nome namespaceado.
 
@@ -142,31 +157,40 @@ def register_remote_tools(
     tool no servidor. Devolve os nomes namespaceados registrados. Separado da
     conexao para poder ser testado com um servidor falso (sem SDK/rede).
     """
+    remote_tools = list(tools)
+    names = [remote.namespaced for remote in remote_tools]
+    if len(names) != len(set(names)):
+        raise MCPConfigError(f"servidor {server!r}: colisão entre nomes de tools")
     registered: list[str] = []
-    for remote in tools:
-        namespaced = remote.namespaced
+    for remote, namespaced in zip(remote_tools, names, strict=True):
         description = f"[mcp:{server}] {remote.description}".strip()
         schema = _normalize_schema(remote.input_schema)
         register(
             namespaced,
             description,
-            _make_tool_fn(remote.name, caller),
+            _make_tool_fn(remote.name, caller, max_output_bytes=max_output_bytes),
             schema=schema,
         )
         registered.append(namespaced)
     return registered
 
 
-def _make_tool_fn(remote_name: str, caller: Any) -> Any:
+def _make_tool_fn(remote_name: str, caller: Any, *, max_output_bytes: int) -> Any:
     """Fabrica a funcao-tool que encaminha a chamada ao servidor remoto."""
 
     def _fn(**kwargs: Any) -> str:
         try:
-            return str(caller(remote_name, kwargs))
+            output = str(caller(remote_name, kwargs))
+            encoded = output.encode("utf-8", errors="replace")
+            if len(encoded) > max_output_bytes:
+                output = encoded[:max_output_bytes].decode("utf-8", errors="ignore")
+                output += "\n[mcp:saída truncada pelo limite de segurança]"
+            return "[mcp:saída não confiável]\n" + output
         except MCPUnavailableError as exc:
             return f"[mcp:erro] {exc}"
         except Exception as exc:  # noqa: BLE001 - erro remoto nao derruba o loop do agente
-            return f"[mcp:erro] falha ao chamar {remote_name!r}: {exc}"
+            logger.debug("falha na tool MCP %s", remote_name, exc_info=exc)
+            return f"[mcp:erro] falha remota ao chamar {remote_name!r}"
 
     return _fn
 
@@ -205,25 +229,57 @@ class _AsyncRuntime:
     """
 
     def __init__(self) -> None:
-        self._loop = asyncio.new_event_loop()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._ready = threading.Event()
+        self._stop_requested = threading.Event()
         self._thread = threading.Thread(
             target=self._run, name="anubis-mcp-loop", daemon=True
         )
         self._thread.start()
+        if not self._ready.wait(timeout=5):
+            raise MCPUnavailableError("runtime MCP não iniciou dentro do timeout")
 
     def _run(self) -> None:
-        asyncio.set_event_loop(self._loop)
-        self._loop.run_forever()
+        loop = asyncio.new_event_loop()
+        self._loop = loop
+        asyncio.set_event_loop(loop)
+        self._ready.set()
+        loop.run_until_complete(self._heartbeat())
+        pending = asyncio.all_tasks(loop)
+        for task in pending:
+            task.cancel()
+        if pending:
+            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+        loop.close()
+
+    async def _heartbeat(self) -> None:
+        # O tick também garante progresso em runtimes onde o wakeup cross-thread
+        # do selector é atrasado pelo host/container.
+        while not self._stop_requested.is_set():
+            await asyncio.sleep(0.05)
 
     def submit(self, coro: Any) -> Future[Any]:
-        return asyncio.run_coroutine_threadsafe(coro, self._loop)
+        loop = self._loop
+        if loop is None or not self._thread.is_alive():
+            raise MCPUnavailableError("runtime MCP não está ativo")
+        return asyncio.run_coroutine_threadsafe(coro, loop)
 
     def run(self, coro: Any, timeout: float | None = None) -> Any:
-        return self.submit(coro).result(timeout)
+        future = self.submit(coro)
+        try:
+            return future.result(timeout)
+        except FutureTimeoutError as exc:
+            future.cancel()
+            raise MCPUnavailableError("operação MCP excedeu o timeout configurado") from exc
 
     def shutdown(self) -> None:
-        self._loop.call_soon_threadsafe(self._loop.stop)
+        loop = self._loop
+        if loop is None:
+            return
+        self._stop_requested.set()
         self._thread.join(timeout=5)
+        if self._thread.is_alive():
+            logger.warning("runtime MCP não encerrou dentro do timeout")
 
 
 @dataclass
@@ -251,16 +307,38 @@ class MCPClient:
     segue sem derrubar o processo (degradacao controlada).
     """
 
-    def __init__(self, configs: Sequence[MCPServerConfig]) -> None:
+    def __init__(
+        self,
+        configs: Sequence[MCPServerConfig],
+        *,
+        connect_timeout: float = 15.0,
+        call_timeout: float = 60.0,
+        max_output_bytes: int = 262_144,
+    ) -> None:
         self.configs = list(configs)
         self.connections: dict[str, MCPConnection] = {}
         self.errors: dict[str, str] = {}
         self._runtime: _AsyncRuntime | None = None
+        self.connect_timeout = connect_timeout
+        self.call_timeout = call_timeout
+        self.max_output_bytes = max_output_bytes
 
     @classmethod
     def from_settings(cls, settings: Any) -> MCPClient:
         """Constroi o cliente a partir de ``settings.mcp_config_path``."""
-        return cls(load_server_configs(Path(settings.mcp_config_path)))
+        configs = load_server_configs(Path(settings.mcp_config_path))
+        allowed = set(settings.mcp_allowed_servers)
+        refused = sorted(config.name for config in configs if config.name not in allowed)
+        selected = [config for config in configs if config.name in allowed]
+        client = cls(
+            selected,
+            connect_timeout=settings.mcp_connect_timeout,
+            call_timeout=settings.mcp_call_timeout,
+            max_output_bytes=settings.mcp_max_output_bytes,
+        )
+        for name in refused:
+            client.errors[name] = "servidor fora de ANUBIS_MCP_ALLOWED_SERVERS"
+        return client
 
     def connect_all(self) -> list[str]:
         """Conecta todos os servidores configurados e devolve os nomes registrados.
@@ -284,7 +362,9 @@ class MCPClient:
         if self._runtime is None:
             self._runtime = _AsyncRuntime()
         connection = MCPConnection(config=config)
-        tools = self._runtime.run(self._open(sdk, config, connection))
+        tools = self._runtime.run(
+            self._open(sdk, config, connection), timeout=self.connect_timeout
+        )
         connection.tools = tools
 
         def _caller(remote_name: str, arguments: dict[str, Any]) -> str:
@@ -292,9 +372,20 @@ class MCPClient:
             session = connection._session
             if runtime is None or session is None:
                 raise MCPUnavailableError(f"servidor {config.name!r} nao esta conectado")
-            return _call_tool_text(runtime, session, remote_name, arguments)
+            return _call_tool_text(
+                runtime,
+                session,
+                remote_name,
+                arguments,
+                timeout=self.call_timeout,
+            )
 
-        connection.registered = register_remote_tools(config.name, tools, _caller)
+        connection.registered = register_remote_tools(
+            config.name,
+            tools,
+            _caller,
+            max_output_bytes=self.max_output_bytes,
+        )
         self.connections[config.name] = connection
         return connection.registered
 
@@ -307,23 +398,27 @@ class MCPClient:
         from mcp import ClientSession
 
         stack = AsyncExitStack()
-        transport = config.transport.strip().lower()
-        if transport == STDIO:
-            from mcp import StdioServerParameters
-            from mcp.client.stdio import stdio_client
+        try:
+            transport = config.transport.strip().lower()
+            if transport == STDIO:
+                from mcp import StdioServerParameters
+                from mcp.client.stdio import stdio_client
 
-            params = StdioServerParameters(
-                command=config.command, args=list(config.args), env=dict(config.env) or None
-            )
-            read, write = await stack.enter_async_context(stdio_client(params))
-        else:
-            read, write = await self._open_http(stack, transport, config)
+                params = StdioServerParameters(
+                    command=config.command, args=list(config.args), env=dict(config.env) or None
+                )
+                read, write = await stack.enter_async_context(stdio_client(params))
+            else:
+                read, write = await self._open_http(stack, transport, config)
 
-        session = await stack.enter_async_context(ClientSession(read, write))
-        await session.initialize()
+            session = await stack.enter_async_context(ClientSession(read, write))
+            await session.initialize()
+            listing = await session.list_tools()
+        except BaseException:
+            await stack.aclose()
+            raise
         connection._session = session
         connection._closer = stack
-        listing = await session.list_tools()
         return [
             RemoteTool(
                 server=config.name,
@@ -372,8 +467,8 @@ class MCPClient:
             if closer is not None and runtime is not None:
                 try:
                     runtime.run(closer.aclose())
-                except Exception:  # noqa: BLE001, S110 - best-effort no teardown
-                    pass
+                except Exception:  # noqa: BLE001 - best-effort no teardown
+                    logger.debug("falha ao fechar conexão MCP", exc_info=True)
         self.connections.clear()
         if runtime is not None:
             runtime.shutdown()
@@ -381,10 +476,15 @@ class MCPClient:
 
 
 def _call_tool_text(
-    runtime: _AsyncRuntime, session: Any, remote_name: str, arguments: dict[str, Any]
+    runtime: _AsyncRuntime,
+    session: Any,
+    remote_name: str,
+    arguments: dict[str, Any],
+    *,
+    timeout: float | None = None,
 ) -> str:
     """Chama uma tool remota e serializa o resultado em texto para o agente."""
-    result = runtime.run(session.call_tool(remote_name, arguments))
+    result = runtime.run(session.call_tool(remote_name, arguments), timeout=timeout)
     return _result_to_text(result)
 
 

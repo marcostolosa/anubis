@@ -186,6 +186,13 @@ class Settings(BaseSettings):
         Path("~/.anubis/mcp-servers.json").expanduser(),
         description="Arquivo de servidores MCP externos (cliente MCP, fase 6).",
     )
+    mcp_allowed_servers: list[str] = Field(
+        default_factory=list,
+        description="Allowlist de servidores MCP; vazia recusa todos por padrão.",
+    )
+    mcp_connect_timeout: float = Field(15.0, gt=0, le=120)
+    mcp_call_timeout: float = Field(60.0, gt=0, le=600)
+    mcp_max_output_bytes: int = Field(262_144, ge=1024, le=10_485_760)
 
     llm: LLMSettings = Field(default_factory=LLMSettings)
     sandbox: SandboxSettings = Field(default_factory=SandboxSettings)

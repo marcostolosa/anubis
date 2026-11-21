@@ -15,8 +15,8 @@ linha), que e o default de ambas as ferramentas.
 
 from __future__ import annotations
 
+import hashlib
 import json
-import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -31,7 +31,7 @@ from anubis.graph.models import (
 from anubis.graph.store import GraphStore
 
 #: Scanners suportados pelo comando ``anubis ingest``.
-SCANNERS = ("nuclei", "bbot")
+SCANNERS = ("nuclei", "bbot", "semgrep", "sarif")
 
 _VALID_SEVERITIES = {s.value for s in Severity}
 
@@ -98,6 +98,10 @@ def ingest(scanner: str, text: str, store: GraphStore) -> IngestResult:
         return ingest_nuclei(records, store)
     if key == "bbot":
         return ingest_bbot(records, store)
+    if key == "semgrep":
+        return ingest_semgrep(records, store)
+    if key == "sarif":
+        return ingest_sarif(records, store)
     raise ValueError(f"scanner desconhecido: {scanner!r} (use {' | '.join(SCANNERS)})")
 
 
@@ -119,6 +123,9 @@ def ingest_nuclei(records: Iterable[dict[str, Any]], store: GraphStore) -> Inges
             if asset is not None:
                 result.assets += 1
         finding = _nuclei_finding(raw, info, location)
+        if finding.id in store.graph.findings:
+            result.skipped += 1
+            continue
         store.add_finding(finding)
         result.findings += 1
         result.finding_ids.append(finding.id)
@@ -141,7 +148,7 @@ def _nuclei_finding(raw: dict[str, Any], info: dict[str, Any], location: str) ->
     owasp = _nuclei_owasp(info)
     cvss = _nuclei_cvss(info)
     description = str(info.get("description", "")).strip()
-    finding_id = f"nuclei-{template or uuid.uuid4().hex[:8]}-{uuid.uuid4().hex[:4]}"
+    finding_id = _stable_id("nuclei", template, location, name)
     poc = _nuclei_poc(raw, location)
     return Finding(
         id=finding_id,
@@ -300,13 +307,16 @@ def _ingest_bbot_finding(
         result.assets += 1
 
     finding = Finding(
-        id=f"bbot-{event_type.lower()}-{uuid.uuid4().hex[:8]}",
+        id=_stable_id("bbot", event_type, host, description),
         title=description[:120] or f"{event_type} (bbot)",
         severity=_severity(severity_text),
         description=description,
         poc=f"host: {host}" if host else "",
         status=VerificationStatus.UNVERIFIED,
     )
+    if finding.id in store.graph.findings:
+        result.skipped += 1
+        return
     store.add_finding(finding)
     result.findings += 1
     result.finding_ids.append(finding.id)
@@ -324,3 +334,145 @@ def _add_location_asset(store: GraphStore, location: str) -> Asset | None:
     """Cria um asset endpoint/host a partir de um localizador (url ou host)."""
     kind = AssetKind.ENDPOINT if "://" in location else AssetKind.HOST
     return store.add_asset(kind, location, attributes={"source": "nuclei"})
+
+
+# ---------------------------------------------------------------------------
+# Semgrep / SARIF
+# ---------------------------------------------------------------------------
+def ingest_semgrep(records: Iterable[dict[str, Any]], store: GraphStore) -> IngestResult:
+    """Importa o JSON nativo do Semgrep com dedupe por regra/localização."""
+    result = IngestResult(scanner="semgrep")
+    entries: list[dict[str, Any]] = []
+    for record in records:
+        raw_results = record.get("results")
+        if isinstance(raw_results, list):
+            entries.extend(item for item in raw_results if isinstance(item, dict))
+        elif "check_id" in record:
+            entries.append(record)
+        else:
+            result.skipped += 1
+    for raw in entries:
+        raw_extra = raw.get("extra")
+        extra: dict[str, Any] = raw_extra if isinstance(raw_extra, dict) else {}
+        raw_metadata = extra.get("metadata")
+        metadata: dict[str, Any] = raw_metadata if isinstance(raw_metadata, dict) else {}
+        location = str(raw.get("path", ""))
+        raw_start = raw.get("start")
+        start: dict[str, Any] = raw_start if isinstance(raw_start, dict) else {}
+        line = start.get("line")
+        component = f"{location}:{line}" if line else location
+        rule = str(raw.get("check_id") or "semgrep")
+        message = str(extra.get("message") or rule)
+        semgrep_severity = {"ERROR": "high", "WARNING": "medium", "INFO": "info"}.get(
+            str(extra.get("severity", "INFO")).upper(),
+            str(extra.get("severity", "info")),
+        )
+        severity = _severity(semgrep_severity)
+        finding = Finding(
+            id=_stable_id("semgrep", rule, component),
+            title=message[:200],
+            severity=severity,
+            owasp=_first_text(metadata.get("owasp")),
+            description=message,
+            affected_components=[component] if component else [],
+            poc=str(extra.get("lines", "")),
+            summary=f"Importado do Semgrep; regra {rule}.",
+            status=VerificationStatus.UNVERIFIED,
+        )
+        _add_unique_finding(store, result, finding)
+    return result
+
+
+def ingest_sarif(records: Iterable[dict[str, Any]], store: GraphStore) -> IngestResult:
+    """Importa SARIF 2.x de qualquer scanner preservando regra e localização."""
+    result = IngestResult(scanner="sarif")
+    for document in records:
+        runs = document.get("runs")
+        if not isinstance(runs, list):
+            result.skipped += 1
+            continue
+        for run in runs:
+            if not isinstance(run, dict):
+                result.skipped += 1
+                continue
+            raw_tool = run.get("tool")
+            tool: dict[str, Any] = raw_tool if isinstance(raw_tool, dict) else {}
+            raw_driver = tool.get("driver")
+            driver: dict[str, Any] = raw_driver if isinstance(raw_driver, dict) else {}
+            scanner_name = str(driver.get("name") or "SARIF")
+            raw_results = run.get("results")
+            if not isinstance(raw_results, list):
+                continue
+            for raw in raw_results:
+                if not isinstance(raw, dict):
+                    result.skipped += 1
+                    continue
+                rule = str(raw.get("ruleId") or "sarif-result")
+                message_raw = raw.get("message")
+                message = (
+                    str(message_raw.get("text") or message_raw.get("markdown") or rule)
+                    if isinstance(message_raw, dict)
+                    else rule
+                )
+                component = _sarif_location(raw)
+                properties = raw.get("properties")
+                props = properties if isinstance(properties, dict) else {}
+                severity = _severity(
+                    str(props.get("severity") or _sarif_level(raw.get("level")))
+                )
+                finding = Finding(
+                    id=_stable_id("sarif", scanner_name, rule, component, message),
+                    title=str(props.get("title") or message)[:200],
+                    severity=severity,
+                    description=message,
+                    affected_components=[component] if component else [],
+                    summary=f"Importado de SARIF; scanner {scanner_name}; regra {rule}.",
+                    status=VerificationStatus.UNVERIFIED,
+                )
+                _add_unique_finding(store, result, finding)
+    return result
+
+
+def _sarif_location(raw: dict[str, Any]) -> str:
+    locations = raw.get("locations")
+    if not isinstance(locations, list) or not locations or not isinstance(locations[0], dict):
+        return ""
+    physical = locations[0].get("physicalLocation")
+    if not isinstance(physical, dict):
+        return ""
+    artifact = physical.get("artifactLocation")
+    uri = str(artifact.get("uri", "")) if isinstance(artifact, dict) else ""
+    region = physical.get("region")
+    line = region.get("startLine") if isinstance(region, dict) else None
+    return f"{uri}:{line}" if uri and line else uri
+
+
+def _sarif_level(value: Any) -> str:
+    return {"error": "high", "warning": "medium", "note": "info"}.get(
+        str(value).lower(), "info"
+    )
+
+
+def _first_text(value: Any) -> str | None:
+    if isinstance(value, list) and value:
+        return str(value[0])
+    if isinstance(value, str) and value:
+        return value
+    return None
+
+
+def _stable_id(*parts: str) -> str:
+    material = "\0".join(parts).encode("utf-8", errors="replace")
+    digest = hashlib.sha256(material).hexdigest()[:16]
+    return f"{parts[0]}-{digest}"
+
+
+def _add_unique_finding(
+    store: GraphStore, result: IngestResult, finding: Finding
+) -> None:
+    if finding.id in store.graph.findings:
+        result.skipped += 1
+        return
+    store.add_finding(finding)
+    result.findings += 1
+    result.finding_ids.append(finding.id)

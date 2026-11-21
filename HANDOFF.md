@@ -16,11 +16,10 @@ públicos e retirar este arquivo.
   código não comprova isolamento de rede nem aplicação da janela da RoE.
 - A Fase 5 na `master` trouxe ordenação por severidade, helpers CVSS,
   comando `anubis report` e exportação JSON, CSV, Markdown, SARIF e PDF.
-- A branch remota `origin/claude/phase-6-ci-mcp-f65f36` tem dois commits
-  próprios até `1709e93`, com mudanças de CI, MCP e importação de
-  resultados. Eles ainda não fazem parte da `master` e devem ser portados
-  seletivamente, porque divergem da CLI, settings e runner atuais.
-- O repositório possui 77 skills e 126 testes. O CI executa Ruff, mypy em
+- Os dois commits da branch `origin/claude/phase-6-ci-mcp-f65f36` foram
+  portados seletivamente para `feat/elite-mvp-phase6`, preservando autenticação
+  por assinatura, `doctor`, relatórios, evidências e revisão manual.
+- O repositório possui 77 skills e 174 testes. O CI executa Ruff, mypy em
   todo o pacote e pytest sobre Python 3.12.
 
 ## Entrega local
@@ -54,7 +53,10 @@ públicos e retirar este arquivo.
 - As ferramentas internas dos CLIs ficam desligadas: Codex/Claude decidem a
   próxima chamada, mas sandbox, escopo, approvals e execução continuam sob o
   controle do ANUBIS. Os smoke tests reais confirmaram `finish` estruturado nos
-  dois provedores; a suíte completa passou com 126 testes.
+  dois provedores; a suíte completa passou com 174 testes.
+- A Fase 6 agora inclui modos quick/balanced/deep, recorte Git fail-closed,
+  MCP stdio/HTTP/SSE com opt-in, allowlist, timeout e limite de payload, além de
+  ingestão Nuclei/BBOT/Semgrep/SARIF com IDs determinísticos e deduplicação.
 
 ## Pendências
 
@@ -113,12 +115,12 @@ caminho real relevante; mocks isolados não bastam para os gates P0.
 
 ### P1 — Fase 6
 
-- [ ] Portar os commits `d54209c` e `1709e93` por subsistema, sem merge cego.
-- [ ] Entregar modos `quick`, `balanced`, `deep` e `diff` com comportamento
+- [x] Portar os commits `d54209c` e `1709e93` por subsistema, sem merge cego.
+- [x] Entregar modos `quick`, `balanced`, `deep` e `diff` com comportamento
   validado, seleção de arquivos alterados e exit codes de CI estáveis.
-- [ ] Integrar cliente MCP stdio/HTTP/SSE com timeout, limites de payload,
+- [x] Integrar cliente MCP stdio/HTTP/SSE com timeout, limites de payload,
   allowlist e fronteira de saída não confiável.
-- [ ] Integrar ingestão de Semgrep, Nuclei, SARIF e scanners externos com
+- [x] Integrar ingestão de Semgrep, Nuclei, SARIF e scanners externos com
   dedupe, proveniência e validação de schema.
 - [ ] Adicionar workflow E2E opcional para Docker e fixtures determinísticas
   sem expor credenciais nem executar contra alvos externos.
@@ -144,7 +146,8 @@ caminho real relevante; mocks isolados não bastam para os gates P0.
 
 ## Gates obrigatórios de qualidade
 
-- Ruff, mypy estrito, Bandit e suíte pytest verdes.
+- Ruff, mypy estrito, Bandit e suíte pytest verdes (174 testes em
+  `feat/elite-mvp-phase6`).
 - Testes negativos para bypass de escopo, autorização expirada, timeout,
   payload inválido, prompt injection em tool output e falha parcial de teardown.
 - Nenhum segredo em logs, exceptions, relatórios, snapshots ou fixtures.

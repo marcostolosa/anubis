@@ -16,12 +16,13 @@ Dois caminhos sobre o mesmo motor:
 from __future__ import annotations
 
 import secrets
-import subprocess
+import shutil
+import subprocess  # nosec B404
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from anubis.agents.factory import build_agent
+from anubis.agents.factory import PHASE1_TOOLS, build_agent
 from anubis.agents.roles import ROLE_TOOLS, Role
 from anubis.config.settings import Settings, apply_scan_mode, load_settings
 from anubis.core.orchestration import AgentRuntime, run_agent_loop
@@ -53,6 +54,8 @@ class ScanRequest:
     non_interactive: bool = False
     #: Arquivos alterados para escopo em CI (modo quick). Vazio/None = sem recorte.
     changed_files: list[str] | None = None
+    #: MCP executa servidores externos confiados pelo operador; exige opt-in explícito.
+    use_mcp: bool = False
 
 
 @dataclass
@@ -76,6 +79,11 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
     settings = settings or load_settings()
     # Modo de scan: ajusta budgets/turnos e liga multi-agente (deep) via settings.
     settings = apply_scan_mode(settings, request.scan_mode)
+    if request.scan_mode not in settings.scan_modes:
+        return ScanResult(
+            exit_code=EXIT_ERROR,
+            refused_reason=f"modo de scan inválido: {request.scan_mode}",
+        )
 
     # (a) guard - escopo/RoE.
     scope, refusal = _authorize(request, settings)
@@ -120,20 +128,55 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
     token = set_context(ctx)
     turns = 0
     error: str | None = None
+    mcp_client = None
+    mcp_tools: tuple[str, ...] = ()
+    mcp_connections: list[str] = []
     try:
+        if request.use_mcp:
+            from anubis.mcp.client import MCPClient
+
+            mcp_client = MCPClient.from_settings(settings)
+            mcp_tools = tuple(mcp_client.connect_all())
+            mcp_connections = list(mcp_client.connections)
+            if mcp_client.errors:
+                failures = ", ".join(sorted(mcp_client.errors))
+                raise RuntimeError(f"MCP indisponível ou recusado: {failures}")
+            if not mcp_tools:
+                raise RuntimeError("MCP solicitado, mas nenhuma ferramenta foi registrada")
         gateway = LLMGateway(settings.llm)
         if use_multi:
             # (c/d) planner + agentes especializados em paralelo (Graph of Agents).
             store = _open_store(settings, request)
             ctx.store = store
-            turns = _run_multi_agent(gateway, settings, request, scope_text, ctx, store)
+            turns = _run_multi_agent(
+                gateway,
+                settings,
+                request,
+                scope_text,
+                ctx,
+                store,
+                mcp_tools=mcp_tools,
+                mcp_connections=mcp_connections,
+            )
         else:
             # (c/d) agente único (orchestrator agindo sozinho).
-            agent = build_agent(Role.ORCHESTRATOR, gateway, scope_text=scope_text)
+            agent = build_agent(
+                Role.ORCHESTRATOR,
+                gateway,
+                scope_text=scope_text,
+                tool_names=(*PHASE1_TOOLS, *mcp_tools),
+                mcp_connections=mcp_connections,
+            )
             turns = run_agent_loop(agent, _initial_goal(request), settings)
     except Exception as exc:  # noqa: BLE001 - erro inesperado vira EXIT_ERROR, não traceback
         error = f"erro no motor: {exc}"
     finally:
+        if mcp_client is not None:
+            try:
+                mcp_client.close()
+            except Exception:  # noqa: BLE001 - teardown nao pode ocultar o erro principal
+                if error is None:
+                    error = "erro no motor: falha ao encerrar conexões MCP"
         reset_context(token)
         if store is not None:
             store.save()
@@ -241,6 +284,9 @@ def _run_multi_agent(
     scope_text: str,
     ctx: ToolContext,
     store: GraphStore,
+    *,
+    mcp_tools: tuple[str, ...] = (),
+    mcp_connections: list[str] | None = None,
 ) -> int:
     """Roda o planner + Graph of Agents. Devolve os turnos gastos pelo planner."""
     runtime = AgentRuntime(
@@ -250,13 +296,16 @@ def _run_multi_agent(
         store=store,
         root_ctx=ctx,
         max_workers=settings.agent_workers,
+        extra_tool_names=mcp_tools,
+        mcp_connections=mcp_connections,
     )
     ctx.runtime = runtime
     planner = build_agent(
         Role.ORCHESTRATOR,
         gateway,
         scope_text=scope_text,
-        tool_names=ROLE_TOOLS[Role.ORCHESTRATOR],
+        tool_names=(*ROLE_TOOLS[Role.ORCHESTRATOR], *mcp_tools),
+        mcp_connections=mcp_connections,
     )
     try:
         turns = run_agent_loop(
@@ -316,32 +365,39 @@ def _planner_goal(request: ScanRequest) -> str:
 def git_changed_files(base: str = "HEAD~1", *, repo: Path | None = None) -> list[str]:
     """Lista os arquivos alterados em relação a ``base`` via ``git diff --name-only``.
 
-    Usado pelo modo CI (``--diff``) para recortar o escopo do scan. Devolve uma
-    lista vazia se o git não estiver disponível ou o comando falhar (sem recorte).
+    Usado pelo modo CI (``--diff``) para recortar o escopo do scan. Falha fechado
+    se o Git, o repositório ou a referência forem inválidos; lista vazia significa
+    que o diff foi calculado com sucesso e não contém arquivos.
     """
-    cmd = ["git", "diff", "--name-only", f"{base}...HEAD"]
+    if not base or base.startswith("-") or any(ch in base for ch in "\r\n\0"):
+        raise ValueError("referência git inválida")
+    git = shutil.which("git")
+    if git is None:
+        raise RuntimeError("git não encontrado")
+    cmd = [git, "diff", "--name-only", f"{base}...HEAD"]
     try:
-        proc = subprocess.run(  # noqa: S603,S607 - args fixos + base controlada pelo chamador
+        proc = subprocess.run(  # noqa: S603  # nosec B603
             cmd,
             cwd=str(repo) if repo is not None else None,
             capture_output=True,
             text=True,
             check=False,
         )
-    except (OSError, ValueError):
-        return []
+    except OSError as exc:
+        raise RuntimeError(f"não foi possível executar git diff: {exc}") from exc
     if proc.returncode != 0:
         # Fallback: diff simples contra a base (branch recém-criada sem merge-base).
         try:
-            proc = subprocess.run(  # noqa: S603 - args fixos
-                ["git", "diff", "--name-only", base],  # noqa: S607
+            proc = subprocess.run(  # noqa: S603  # nosec B603
+                [git, "diff", "--name-only", base],
                 cwd=str(repo) if repo is not None else None,
                 capture_output=True,
                 text=True,
                 check=False,
             )
-        except (OSError, ValueError):
-            return []
+        except OSError as exc:
+            raise RuntimeError(f"não foi possível executar git diff: {exc}") from exc
         if proc.returncode != 0:
-            return []
+            detail = proc.stderr.strip() or "referência ou repositório inválido"
+            raise RuntimeError(f"git diff falhou: {detail}")
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]

@@ -16,6 +16,7 @@ generaliza para N agentes:
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -36,6 +37,8 @@ from anubis.llm.gateway import (
     ToolCall,
 )
 from anubis.tools.context import ToolContext, reset_context, set_context
+
+logger = logging.getLogger(__name__)
 
 #: Tools cuja chamada encerra o loop do agente.
 TERMINAL_TOOLS: frozenset[str] = frozenset({"finish", "agent_finish"})
@@ -198,12 +201,16 @@ class AgentRuntime:
         store: GraphStore,
         root_ctx: ToolContext,
         max_workers: int = 4,
+        extra_tool_names: tuple[str, ...] = (),
+        mcp_connections: list[str] | None = None,
     ) -> None:
         self.gateway = gateway
         self.settings = settings
         self.scope_text = scope_text
         self.store = store
         self.root_ctx = root_ctx
+        self.extra_tool_names = extra_tool_names
+        self.mcp_connections = mcp_connections or []
         self.llm_lock: threading.Lock = threading.Lock()
         self._agents: dict[str, SpawnedAgent] = {}
         self._lock = threading.Lock()
@@ -324,8 +331,8 @@ class AgentRuntime:
             if future is not None:
                 try:
                     future.result()
-                except Exception:  # noqa: BLE001, S110 - worker ja registrou a falha no grafo
-                    pass
+                except Exception:  # noqa: BLE001 - worker ja registrou a falha no grafo
+                    logger.debug("falha já registrada durante teardown do worker", exc_info=True)
         self._executor.shutdown(wait=True)
 
     # -- execucao do worker ------------------------------------------------
@@ -351,7 +358,8 @@ class AgentRuntime:
                 spawned.role,
                 self.gateway,
                 scope_text=self.scope_text,
-                tool_names=role_tools(spawned.role),
+                tool_names=role_tools(spawned.role) + self.extra_tool_names,
+                mcp_connections=self.mcp_connections,
             )
             spawned.turns = run_agent_loop(
                 agent,

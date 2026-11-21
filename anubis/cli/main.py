@@ -68,6 +68,11 @@ def scan(
     diff_base: str = typer.Option(
         "HEAD~1", "--diff-base", help="Base do diff para --diff (ref git)."
     ),
+    mcp: bool = typer.Option(
+        False,
+        "--mcp",
+        help="Ativa servidores MCP explicitamente permitidos na configuração.",
+    ),
 ) -> None:
     """Roda uma varredura contra um alvo autorizado."""
     from anubis.config.settings import load_settings
@@ -92,7 +97,11 @@ def scan(
 
     changed_files: list[str] | None = None
     if diff:
-        changed_files = git_changed_files(diff_base)
+        try:
+            changed_files = git_changed_files(diff_base)
+        except (RuntimeError, ValueError) as exc:
+            error_console.print(f"não foi possível calcular o diff: {exc}", markup=False)
+            raise typer.Exit(code=EXIT_ERROR) from exc
         if changed_files:
             console.print(
                 f"[cyan]\\[diff][/] escopo recortado a {len(changed_files)} arquivo(s) alterado(s)."
@@ -107,6 +116,7 @@ def scan(
             scan_mode=scan_mode,
             non_interactive=non_interactive,
             changed_files=changed_files,
+            use_mcp=mcp,
         ),
         settings=settings,
     )
@@ -377,7 +387,9 @@ def _read_report_findings(run: Path) -> list[Finding]:
 
 @app.command()
 def ingest(
-    scanner: str = typer.Option(..., "--scanner", "-s", help="nuclei | bbot."),
+    scanner: str = typer.Option(
+        ..., "--scanner", "-s", help="nuclei | bbot | semgrep | sarif."
+    ),
     file: Path = typer.Option(..., "--file", "-f", help="Saída JSON do scanner."),
     run: Path = typer.Option(
         ..., "--run", "-r", help="graph.json do run (criado se não existir)."
@@ -397,6 +409,15 @@ def ingest(
     if not file.exists():
         console.print(f"[red]arquivo não encontrado[/]: {file}")
         raise typer.Exit(code=2)
+    try:
+        size = file.stat().st_size
+    except OSError as exc:
+        error_console.print(f"não foi possível inspecionar o arquivo: {exc}", markup=False)
+        raise typer.Exit(code=2) from exc
+    max_size = 50 * 1024 * 1024
+    if size > max_size:
+        error_console.print("arquivo de ingest excede o limite de 50 MiB", markup=False)
+        raise typer.Exit(code=2)
 
     graph_path = run / "graph.json" if run.is_dir() else run
     if graph_path.exists():
@@ -407,8 +428,12 @@ def ingest(
         run_id = f"ingest-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
         store = GraphStore(path=graph_path, graph=DualGraph(run_id=run_id))
 
-    text = file.read_text(encoding="utf-8")
-    result = run_ingest(scanner, text, store)
+    try:
+        text = file.read_text(encoding="utf-8")
+        result = run_ingest(scanner, text, store)
+    except (OSError, UnicodeError, ValueError) as exc:
+        error_console.print(f"falha na ingestão: {exc}", markup=False)
+        raise typer.Exit(code=2) from exc
     store.save()
     console.print(f"[green]{result.summary()}[/] -> {graph_path}")
 

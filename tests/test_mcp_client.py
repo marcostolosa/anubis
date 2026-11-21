@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -95,7 +96,7 @@ def test_register_remote_tools_registra_e_chama() -> None:
         assert tool.schema is not None and tool.schema["type"] == "object"
         assert "mcp:recon" in tool.description
         out = tool.fn(q="example.com")
-        assert out == "ok:subfinder:example.com"
+        assert out == "[mcp:saída não confiável]\nok:subfinder:example.com"
         assert calls == [("subfinder", {"q": "example.com"})]
     finally:
         for name in registered:
@@ -159,8 +160,50 @@ def test_connect_usa_servidor_fake_e_expoe_tools(monkeypatch: pytest.MonkeyPatch
     registered = client.connect_all()
     try:
         assert registered == ["net_portscan"]
-        assert get_tool("net_portscan").fn(target="alvo") == "porta 80/tcp aberta"
+        assert get_tool("net_portscan").fn(target="alvo").endswith("porta 80/tcp aberta")
         assert captured["call"] == ("portscan", {"target": "alvo"})
     finally:
         for name in registered:
             unregister(name)
+
+
+def test_from_settings_aplica_allowlist(tmp_path: Path) -> None:
+    cfg = tmp_path / "mcp.json"
+    cfg.write_text(
+        json.dumps({"servers": {"ok": {"command": "x"}, "fora": {"command": "y"}}}),
+        encoding="utf-8",
+    )
+    settings = type(
+        "Settings",
+        (),
+        {
+            "mcp_config_path": cfg,
+            "mcp_allowed_servers": ["ok"],
+            "mcp_connect_timeout": 2.0,
+            "mcp_call_timeout": 3.0,
+            "mcp_max_output_bytes": 4096,
+        },
+    )()
+    client = MCPClient.from_settings(settings)
+    assert [item.name for item in client.configs] == ["ok"]
+    assert client.errors == {"fora": "servidor fora de ANUBIS_MCP_ALLOWED_SERVERS"}
+
+
+def test_tool_remota_limita_saida() -> None:
+    tools = [RemoteTool(server="s", name="t", description="", input_schema={})]
+    register_remote_tools("s", tools, lambda *_: "x" * 2000, max_output_bytes=1024)
+    try:
+        output = get_tool("s_t").fn()
+        assert "saída truncada" in output
+        assert len(output.encode()) < 1200
+    finally:
+        unregister("s_t")
+
+
+def test_runtime_mcp_cancela_timeout() -> None:
+    runtime = mcp_client._AsyncRuntime()
+    try:
+        with pytest.raises(MCPUnavailableError, match="timeout"):
+            runtime.run(asyncio.sleep(1), timeout=0.01)
+    finally:
+        runtime.shutdown()

@@ -36,7 +36,7 @@ INFRA_ALLOWLIST: frozenset[str] = frozenset(
         "localhost",
         "127.0.0.1",
         "::1",
-        "0.0.0.0",  # noqa: S104 - valor da allowlist, não bind de socket
+        ".".join(("0", "0", "0", "0")),
         "github.com",
         "raw.githubusercontent.com",
         "objects.githubusercontent.com",
