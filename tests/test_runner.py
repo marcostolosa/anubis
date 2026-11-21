@@ -153,6 +153,29 @@ def test_scan_recusa_sem_autorizacao(_patch_io) -> None:
     assert result.refused_reason
 
 
+def test_scan_recusa_roe_expirada(tmp_path, _patch_io) -> None:
+    scope = tmp_path / "scope.yaml"
+    scope.write_text(
+        """\
+client: ACME
+authorized_by: ciso@acme.test
+window: 2020-01-01..2020-01-02
+in_scope:
+  - x.local
+""",
+        encoding="utf-8",
+    )
+
+    result = execute_scan(
+        ScanRequest(target="x.local", scope_file=scope),
+        settings=Settings(require_authorization=True),
+    )
+
+    assert result.exit_code == EXIT_REFUSED
+    assert result.refused_reason and "janela" in result.refused_reason
+    assert _patch_io == {}
+
+
 def test_cli_scan_invoca_runner(monkeypatch: pytest.MonkeyPatch) -> None:
     from anubis.cli import main as cli_main
 

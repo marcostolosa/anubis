@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import shutil
 import socket
-import subprocess
+import subprocess  # nosec B404
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,7 +55,7 @@ class Recorder:
         self.confdir.mkdir(parents=True, exist_ok=True)
 
         try:
-            self._process = subprocess.Popen(  # noqa: S603 - binário resolvido por which, args fixos
+            self._process = subprocess.Popen(  # noqa: S603  # nosec B603
                 [
                     mitmdump,
                     "--set",
