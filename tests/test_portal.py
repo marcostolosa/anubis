@@ -7,6 +7,7 @@ engajamento com RoE, disparo de scan, grafo ao vivo, findings e relatorio.
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -65,13 +66,19 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
         yield test_client
 
 
+#: Senha de teste gerada em runtime (evita credencial hardcoded no repositorio).
+_TEST_PASSWORD = secrets.token_hex(16)
+
+
 def _bootstrap(client: TestClient) -> str:
     resp = client.post(
         "/api/auth/register",
-        json={"username": "marcos", "password": "supersecret1"},
+        json={"username": "marcos", "password": _TEST_PASSWORD},
     )
     assert resp.status_code == 201, resp.text
-    login = client.post("/api/auth/login", json={"username": "marcos", "password": "supersecret1"})
+    login = client.post(
+        "/api/auth/login", json={"username": "marcos", "password": _TEST_PASSWORD}
+    )
     assert login.status_code == 200, login.text
     token: str = login.json()["token"]
     return token
