@@ -1,0 +1,189 @@
+"""Testes da API do Portal do Consultor.
+
+Mocka o motor (``execute_scan``) e roda os scans num executor sincrono, de modo
+que cada disparo completa dentro da propria requisicao. Cobre auth, criacao de
+engajamento com RoE, disparo de scan, grafo ao vivo, findings e relatorio.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from anubis.config.settings import Settings
+from anubis.core.runner import EXIT_FINDINGS, ScanRequest, ScanResult
+from anubis.graph.models import Finding, Severity
+from anubis.graph.store import GraphStore
+from anubis.portal.app import create_app
+from anubis.portal.config import PortalSettings
+from anubis.portal.service import InlineExecutor, ScanService
+from anubis.portal.store import PortalStore
+
+_VALID_ROE = {
+    "client": "ACME Corp",
+    "in_scope": ["*.example.com", "example.com"],
+    "out_of_scope": ["admin.example.com"],
+    "window": "2020-01-01..2099-12-31",
+    "timezone": "UTC",
+    "authorized_by": "CISO ACME",
+}
+
+
+def _fake_runner(request: ScanRequest, settings: Settings) -> ScanResult:
+    """Motor mockado: escreve um dual-graph e devolve um finding provado."""
+    finding = Finding(id="F-abc123", title="SQLi no login", severity=Severity.HIGH, cvss=8.1)
+    store = GraphStore.create(settings.runs_dir, "run-test", target=request.target)
+    store.add_asset("endpoint", request.target, attributes={"seed": "target"})
+    intent = store.add_intent("exploit", "provar SQLi", target=request.target)
+    store.add_finding(finding)
+    store.record_attempt("exploit-1", intent_id=intent.id, finding_ids=[finding.id])
+    store.save()
+    return ScanResult(exit_code=EXIT_FINDINGS, findings=[finding], turns=4)
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    settings = PortalSettings(
+        data_dir=tmp_path / "portal",
+        secret_key="test-secret-key-fixed",  # noqa: S106 - chave de teste
+        session_max_age=3600,
+    )
+    store = PortalStore(settings.data_dir / "portal.json")
+    base = Settings(runs_dir=tmp_path / "runs")
+    service = ScanService(
+        store,
+        settings,
+        runner=_fake_runner,
+        executor=InlineExecutor(),
+        base_settings=base,
+    )
+    app = create_app(settings=settings, store=store, service=service)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def _bootstrap(client: TestClient) -> str:
+    resp = client.post(
+        "/api/auth/register",
+        json={"username": "marcos", "password": "supersecret1"},
+    )
+    assert resp.status_code == 201, resp.text
+    login = client.post("/api/auth/login", json={"username": "marcos", "password": "supersecret1"})
+    assert login.status_code == 200, login.text
+    token: str = login.json()["token"]
+    return token
+
+
+def _auth(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_health(client: TestClient) -> None:
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+
+
+def test_bootstrap_then_closed(client: TestClient) -> None:
+    _bootstrap(client)
+    # segundo registro publico e barrado (so o primeiro faz bootstrap)
+    resp = client.post("/api/auth/register", json={"username": "intruso", "password": "password12"})
+    assert resp.status_code == 403
+
+
+def test_login_rejects_bad_password(client: TestClient) -> None:
+    _bootstrap(client)
+    resp = client.post("/api/auth/login", json={"username": "marcos", "password": "wrong"})
+    assert resp.status_code == 401
+
+
+def test_requires_auth(client: TestClient) -> None:
+    assert client.get("/api/engagements").status_code == 401
+
+
+def test_me(client: TestClient) -> None:
+    token = _bootstrap(client)
+    resp = client.get("/api/auth/me", headers=_auth(token))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["username"] == "marcos"
+    assert body["role"] == "admin"
+
+
+def test_create_engagement_invalid_roe(client: TestClient) -> None:
+    token = _bootstrap(client)
+    bad = {**_VALID_ROE, "window": "janela-invalida"}
+    resp = client.post(
+        "/api/engagements",
+        headers=_auth(token),
+        json={"name": "Teste", "roe": bad},
+    )
+    assert resp.status_code == 422
+    assert "janela" in resp.json()["detail"].lower()
+
+
+def test_engagement_and_scan_flow(client: TestClient) -> None:
+    token = _bootstrap(client)
+    headers = _auth(token)
+
+    created = client.post(
+        "/api/engagements",
+        headers=headers,
+        json={"name": "ACME Web", "roe": _VALID_ROE},
+    )
+    assert created.status_code == 201, created.text
+    engagement_id = created.json()["id"]
+
+    assert len(client.get("/api/engagements", headers=headers).json()) == 1
+
+    # alvo fora de escopo e recusado antes de disparar
+    off = client.post(
+        f"/api/engagements/{engagement_id}/scans",
+        headers=headers,
+        json={"target": "https://nao-autorizado.test", "scan_mode": "quick"},
+    )
+    assert off.status_code == 422
+
+    # alvo em escopo dispara e completa (executor sincrono)
+    launched = client.post(
+        f"/api/engagements/{engagement_id}/scans",
+        headers=headers,
+        json={"target": "https://app.example.com", "scan_mode": "balanced"},
+    )
+    assert launched.status_code == 202, launched.text
+    scan_id = launched.json()["id"]
+
+    scan = client.get(f"/api/scans/{scan_id}", headers=headers).json()
+    assert scan["status"] == "completed"
+    assert scan["finding_count"] == 1
+    assert scan["turns"] == 4
+
+    graph = client.get(f"/api/scans/{scan_id}/graph", headers=headers).json()
+    assert graph["live"] is True
+    kinds = {n["kind"] for n in graph["nodes"]}
+    assert {"orchestrator", "target", "agent", "finding"} <= kinds
+
+    findings = client.get(f"/api/scans/{scan_id}/findings", headers=headers).json()
+    assert len(findings) == 1
+    assert findings[0]["severity"] == "high"
+
+    report = client.get(f"/api/scans/{scan_id}/report", params={"format": "md"}, headers=headers)
+    assert report.status_code == 200
+    assert "attachment" in report.headers["content-disposition"]
+    assert b"SQLi no login" in report.content
+
+    bad_fmt = client.get(f"/api/scans/{scan_id}/report", params={"format": "xlsx"}, headers=headers)
+    assert bad_fmt.status_code == 400
+
+
+def test_scan_requires_existing_engagement(client: TestClient) -> None:
+    token = _bootstrap(client)
+    resp = client.post(
+        "/api/engagements/eng_missing/scans",
+        headers=_auth(token),
+        json={"target": "https://app.example.com"},
+    )
+    assert resp.status_code == 404

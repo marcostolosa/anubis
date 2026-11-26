@@ -1,0 +1,214 @@
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+
+import { api, ApiError, type RoEInput } from "../api";
+import { Empty, formatDate, Spinner } from "../components/ui";
+import type { Engagement } from "../types";
+
+function lines(value: string): string[] {
+  return value
+    .split("\n")
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+function NewEngagement({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (engagement: Engagement) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [client, setClient] = useState("");
+  const [inScope, setInScope] = useState("");
+  const [outScope, setOutScope] = useState("");
+  const [windowSpec, setWindowSpec] = useState("");
+  const [timezone, setTimezone] = useState("UTC");
+  const [authorizedBy, setAuthorizedBy] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    const roe: RoEInput = {
+      client,
+      in_scope: lines(inScope),
+      out_of_scope: lines(outScope),
+      window: windowSpec.trim() || null,
+      timezone: timezone.trim() || "UTC",
+      authorized_by: authorizedBy,
+    };
+    try {
+      const created = await api.createEngagement(name, roe);
+      onCreated(created);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "falha ao criar engajamento");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-20 flex justify-end bg-black/50 backdrop-blur-sm">
+      <form
+        onSubmit={submit}
+        className="h-full w-full max-w-lg animate-fade-up overflow-y-auto border-l border-line bg-surface p-7 shadow-panel"
+      >
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Novo engajamento</h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              A RoE define o escopo autorizado. O guard a revalida em todo scan.
+            </p>
+          </div>
+          <button type="button" onClick={onCancel} className="btn-quiet px-2 py-1 text-sm">
+            Fechar
+          </button>
+        </div>
+
+        <div className="mt-6 space-y-4">
+          <Labelled label="Nome do engajamento">
+            <input className="field" value={name} onChange={(e) => setName(e.target.value)} required placeholder="ACME Web App Q4" />
+          </Labelled>
+          <Labelled label="Cliente">
+            <input className="field" value={client} onChange={(e) => setClient(e.target.value)} required placeholder="ACME Corp" />
+          </Labelled>
+          <Labelled label="Autorizado por" hint="Quem assinou a RoE">
+            <input className="field" value={authorizedBy} onChange={(e) => setAuthorizedBy(e.target.value)} required placeholder="CISO ACME" />
+          </Labelled>
+          <div className="grid grid-cols-2 gap-4">
+            <Labelled label="Janela" hint="YYYY-MM-DD..YYYY-MM-DD ou HH:MM-HH:MM">
+              <input className="field" value={windowSpec} onChange={(e) => setWindowSpec(e.target.value)} placeholder="2026-01-01..2026-12-31" />
+            </Labelled>
+            <Labelled label="Timezone">
+              <input className="field" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="UTC" />
+            </Labelled>
+          </div>
+          <Labelled label="In scope" hint="Um host, dominio ou CIDR por linha">
+            <textarea className="field min-h-24 font-mono text-xs" value={inScope} onChange={(e) => setInScope(e.target.value)} required placeholder={"*.example.com\nexample.com\n10.0.0.0/24"} />
+          </Labelled>
+          <Labelled label="Out of scope" hint="Opcional, um por linha">
+            <textarea className="field min-h-16 font-mono text-xs" value={outScope} onChange={(e) => setOutScope(e.target.value)} placeholder="admin.example.com" />
+          </Labelled>
+        </div>
+
+        {error && (
+          <p className="mt-4 rounded border border-sev-critical/40 bg-sev-critical/10 px-3 py-2 text-sm text-sev-critical">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 flex gap-2">
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {busy ? "Selando..." : "Selar engajamento"}
+          </button>
+          <button type="button" onClick={onCancel} className="btn-ghost">
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Labelled({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="label mb-1.5 flex items-center justify-between">
+        {label}
+        {hint && <span className="normal-case tracking-normal text-ink-faint">{hint}</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+export function EngagementsPage() {
+  const [engagements, setEngagements] = useState<Engagement[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showNew, setShowNew] = useState(false);
+
+  useEffect(() => {
+    api
+      .listEngagements()
+      .then(setEngagements)
+      .catch((err) => setError(err instanceof ApiError ? err.message : "falha ao carregar"));
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-6xl px-8 py-8">
+      <header className="flex items-end justify-between border-b border-line pb-5">
+        <div>
+          <p className="label">Operacoes</p>
+          <h1 className="mt-1 text-2xl font-semibold">Engajamentos</h1>
+        </div>
+        <button className="btn-primary" onClick={() => setShowNew(true)}>
+          Novo engajamento
+        </button>
+      </header>
+
+      {error && <p className="mt-6 text-sm text-sev-critical">{error}</p>}
+
+      <div className="mt-6">
+        {engagements === null ? (
+          <Spinner label="Carregando engajamentos..." />
+        ) : engagements.length === 0 ? (
+          <Empty
+            title="Nenhum engajamento ainda"
+            hint="Crie o primeiro engajamento com a RoE do cliente para disparar scans."
+            action={
+              <button className="btn-ghost" onClick={() => setShowNew(true)}>
+                Novo engajamento
+              </button>
+            }
+          />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {engagements.map((e) => (
+              <Link
+                key={e.id}
+                to={`/engagements/${e.id}`}
+                className="panel group block p-5 transition hover:-translate-y-0.5 hover:border-line-strong"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="chip">{e.roe.client || "cliente"}</span>
+                  <span className="font-mono text-[11px] text-ink-faint">{formatDate(e.created_at)}</span>
+                </div>
+                <h3 className="mt-3 text-base font-semibold text-ink group-hover:text-gold-bright">
+                  {e.name}
+                </h3>
+                <dl className="mt-3 space-y-1.5 text-xs text-ink-muted">
+                  <Row k="In scope" v={`${e.roe.in_scope.length} alvo(s)`} />
+                  <Row k="Janela" v={e.roe.window ?? "nao definida"} />
+                  <Row k="Autorizado" v={e.roe.authorized_by ?? "—"} />
+                </dl>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showNew && (
+        <NewEngagement
+          onCancel={() => setShowNew(false)}
+          onCreated={(created) => {
+            setEngagements((prev) => [created, ...(prev ?? [])]);
+            setShowNew(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-ink-faint">{k}</dt>
+      <dd className="truncate font-mono text-ink-muted">{v}</dd>
+    </div>
+  );
+}
