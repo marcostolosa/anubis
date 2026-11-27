@@ -36,8 +36,8 @@ from anubis.guard.noise import NoiseGuard
 from anubis.guard.scope import Scope
 from anubis.llm.gateway import LLMGateway
 from anubis.proxy.recorder import Recorder, RecorderError
-from anubis.skills.loader import catalog_brief
 from anubis.sandbox.docker import Sandbox, SandboxError
+from anubis.skills.loader import catalog_brief
 from anubis.tools.context import ToolContext, reset_context, set_context
 
 # Exit-codes (consumidos pela CLI; gate de CI usa EXIT_FINDINGS no modo -n).
