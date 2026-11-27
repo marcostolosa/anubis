@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: orchestration
-  origin: strix-agents/coordination/source_aware_whitebox.md
 ---
 
 # Coordenação white-box source-aware

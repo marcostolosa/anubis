@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: exploit
-  origin: strix-agents/cloud/gcp.md
 ---
 
 # Google Cloud Platform (GCP)

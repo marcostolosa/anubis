@@ -52,7 +52,15 @@ def _matches(target: str, pattern: str) -> bool:
             pass  # não é CIDR - segue para glob
 
     # glob (ex.: *.example.com) contra o host e contra o alvo completo
-    return fnmatch.fnmatch(host, pattern) or fnmatch.fnmatch(target, pattern)
+    if fnmatch.fnmatch(host, pattern) or fnmatch.fnmatch(target, pattern):
+        return True
+    # Convencao de escopo: um wildcard "*.dominio" tambem cobre o apex "dominio"
+    # (ex.: *.unclaimed.htb autoriza unclaimed.htb). Vale para o host e o alvo cru.
+    if pattern.startswith("*."):
+        apex = pattern[2:]
+        if apex and (host == apex or target == apex):
+            return True
+    return False
 
 
 @dataclass

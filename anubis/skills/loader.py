@@ -79,3 +79,18 @@ def load_skill(name: str) -> Skill:
         if skill.name == name:
             return skill
     raise KeyError(f"skill não encontrada: {name!r}")
+
+
+def catalog_brief() -> str:
+    """Catálogo compacto (família: nomes) para o planner saber o que delegar.
+
+    Injetado no goal do orchestrator/worker: lista todas as skills disponíveis
+    por família, para o agente escolher qual ``load_skill`` chamar conforme o que
+    surge no teste - sem precisar adivinhar nomes.
+    """
+    grouped = families()
+    lines = ["Skills disponíveis (carregue a relevante com load_skill):"]
+    for family in sorted(grouped):
+        names = ", ".join(sorted(s.name for s in grouped[family]))
+        lines.append(f"- {family or 'geral'}: {names}")
+    return "\n".join(lines)

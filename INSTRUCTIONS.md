@@ -1,14 +1,13 @@
 # ANUBIS - INSTRUCTIONS.md
 
 > **Orquestrador de agentes de offensive security para pentest, red team e bug bounty.**
-> Projeto open source original, construído do zero, aprendendo da *arquitetura* de ARTEX e Strix e **implementando todas as suas capacidades e skills** como código próprio. Base para um serviço comercial de **PTaaS** (Pentest-as-a-Service).
+> Projeto open source original, construído do zero. Base para um serviço comercial de **PTaaS** (Pentest-as-a-Service).
 
 ---
 
 ## 0. Premissas e posição legal (ler primeiro)
 
-- Aprendemos da arquitetura e da *metodologia* (ideias e técnicas não são protegidas por copyright) e reimplementamos (`port`) cada funcionalidade.
-- Por isso, **a licença de ARTEX (AGPL-3.0) e de Strix (Apache-2.0) não nos vincula** - elas só valeriam se colássemos exatamente igual o código-fonte deles. Como tudo é original, nossa licenca vair escolha nossa.
+- Todo o código é original e escrito do zero. Ideias e técnicas de ofensiva não são protegidas por copyright; a implementação é inteiramente nossa, então a **licença é escolha nossa**.
 - **Licença recomendada para PTaaS:** modelo *open-core*. Núcleo em **Apache-2.0** (adoção máxima, amigável a uso comercial e a contribuições) + camada enterprise/multi-tenant proprietária ou sob **BSL 1.1** (converte para open source após N anos). Isso permite vender o SaaS sem obrigar a abrir a plataforma inteira.
 - **Skills que são playbooks em prosa (texto/metodologia)**: reescrever com nossas próprias palavras, nossos scripts e nossa estrutura. Mesmas técnicas, redação original.
 - **Guarda-rails de autorização são requisito de produto, não enfeite** - ver seção 6. Sem RoE e escopo explícito, PTaaS vira risco jurídico.
@@ -26,34 +25,26 @@ Alvos suportados: diretório de código local, repositório Git, URL/app ao vivo
 
 ---
 
-## 2. O que cada referência nos ensina
+## 2. Capacidades e decisões de arquitetura
 
-### ARTEX - Go + Next.js
-Plataforma autônoma de pentest "que guarda os recibos". Melhores ideias para portar:
-- **Dois grafos ligados:** *asset graph* (o que existe) + *exploration graph* (o que foi tentado e por quê). É o melhor diferencial de estado do ARTEX.
-- **Planner único + N workers** por tarefa; motor orientado a eventos (mudança no grafo acorda o planner, que despacha *intents*; worker reivindica um intent, executa, escreve fatos/assets/findings de volta).
-- **Proxy MITM gravador** (CA própria) que **vincula cada finding a uma requisição/resposta HTTP capturada** (evidência verbatim).
-- **Camada de governança:** approval gate (regras string/regex/argv-prefix), target gate opcional, *noise governor* (quiet/balanced/aggressive), budgets de token/turno, **fronteira de saída não-confiável** com marcadores nonce (anti prompt-injection).
-- **Multi-provider LLM** com rotação/failover (pool).
-- **Retester**: reexecuta finding e marca *Still reproducible / Fixed / Cannot confirm*.
-- **ScopeSentry / BBOT ingest**: importa saída de scanners externos para o grafo.
+O ANUBIS reúne, como código próprio, as capacidades que definem um orquestrador de ofensiva maduro:
 
-### Strix - Python 3.12
-Agentes autônomos de pentest, foco em validação com PoC. Melhores ideias para portar:
-- **Graph of Agents:** agentes rodam em paralelo e compartilham descobertas; ferramenta `agents_graph` com `create_agent`, `send_message_to_agent`, `wait_for_agents`, `stop_agent`, `view_agent_graph`, `agent_finish`.
-- **OpenAI Agents SDK + LiteLLM** → suporte amplo a provedores (OpenAI, Anthropic, OpenRouter, Bedrock, Vertex, Azure, Ollama/LM Studio local).
-- **Sandbox Docker Kali** com arsenal pré-instalado (ver seção 5.3).
-- **Proxy Caido** para interceptação/replay.
-- **Toolset do agente** (ver 5.2): shell, browser (Playwright), proxy, python runtime, apply_patch, mcp, web_search, notes/todo/thinking/coverage, reporting, finish.
-- **Relatórios** com CVSS + classificação OWASP, dedupe, export **SARIF 2.1.0 / Markdown / JSON / CSV / PDF**.
-- **Modos de scan** (`quick`, diff/changed-files p/ CI) e saída headless com exit-code não-zero quando acha vuln (gate de CI) e deep full complete.
-- **Skills** no formato SKILL.md (frontmatter `name`/`description`/`license`/`metadata` + corpo) carregadas sob demanda via `load_skill`.
+- **Dual-graph de estado:** *asset graph* (o que existe) + *exploration graph* (o que foi tentado e por quê), com coverage ledger. É a memória que evita retrabalho e mede cobertura.
+- **Planner + N workers:** o orchestrator decompõe o goal em *intents* e despacha agentes especializados (recon → exploit → post-exploit) em paralelo via **Graph of Agents** (`agents_graph`: `create_agent`, `send_message`, `wait_for`, `stop`, `agent_finish`). Motor orientado a eventos: mudança no grafo reacorda o planner.
+- **Gateway multi-provider (LiteLLM):** OpenAI, Anthropic, OpenRouter, Bedrock, Vertex, Azure, Ollama/LM Studio local, com pool/rotação/failover e budget.
+- **Sandbox Docker base Kali** com arsenal pré-instalado (ver 5.3); toda execução de shell passa por ele, nunca no host.
+- **Proxy de evidência (MITM gravador):** vincula cada finding a uma requisição/resposta HTTP capturada (evidência verbatim).
+- **Camada de guarda-rails:** approval gate (string/regex/argv-prefix), target gate por comando, noise governor (quiet/balanced/aggressive), budgets de token/turno e **fronteira de saída não-confiável** com nonce (anti prompt-injection).
+- **Retester:** reexecuta um finding e marca *reproducible / fixed / cannot-confirm*.
+- **Ingest de scanners externos:** importa saída (nuclei/BBOT/semgrep/SARIF) para o grafo.
+- **Relatórios:** CVSS + OWASP + evidência vinculada, dedupe, export SARIF 2.1.0 / Markdown / JSON / CSV / PDF (e SysReptor).
+- **Skills SKILL.md** (frontmatter `name`/`description`/`license`/`metadata` + corpo) carregadas sob demanda via `load_skill`.
+- **Modos de scan** (`quick`, `balanced`, `deep`, diff para CI) com exit-code não-zero quando há vuln (gate de CI).
 
-### Decisões de stack do ANUBIS (síntese)
-- **Linguagem:** Python 3.12+ (ecossistema de ofensiva + Agents SDK + LiteLLM + skills SKILL.md que você já usa).
-- **Orquestração:** híbrido - **Graph of Agents** (Strix) para paralelismo + **planner/worker com dois grafos de estado** (ARTEX) para memória e cobertura.
-- **Sandbox:** Docker base Kali.
-- **Proxy de evidência:** mitmproxy ou Caido-like próprio, com binding finding↔tráfego (ARTEX).
+### Stack
+- **Linguagem:** Python 3.12+ (ecossistema de ofensiva + Agents SDK + LiteLLM + skills SKILL.md).
+- **Orquestração:** Graph of Agents (paralelismo) + planner/worker com dual-graph (memória e cobertura).
+- **Sandbox:** Docker base Kali. **Proxy:** mitmproxy/Caido-like próprio, com binding finding↔tráfego.
 - **Skills:** formato SKILL.md, carregadas via `load_skill`.
 - **Relatórios:** CVSS + OWASP + evidência vinculada; export SARIF/MD/JSON/CSV/PDF.
 
@@ -95,9 +86,9 @@ anubis/
 
 ## 4. Inventário de SKILLS a portar (prioridade #1)
 
-Todas reescritas como pacotes SKILL.md originais do ANUBIS (`anubis/skills/<nome>/SKILL.md` + `reference.md`/`scripts/` quando fizer sentido). União dos dois projetos completos (TODAS skills) + consolidação.
+Todas escritas como pacotes SKILL.md originais do ANUBIS (`anubis/skills/<nome>/SKILL.md` + `reference.md`/`scripts/` quando fizer sentido). Cobertura completa de recon, appsec, exploração e relatório.
 
-### 4.1 Portadas do ARTEX
+### 4.1 Recon, API e análise de código
 | Skill | Função |
 |---|---|
 | `api-recon` | Recon de API: harvest estático/runtime de JS, mapa de rotas, árvore de permissões, "três gates" de auth |
@@ -111,7 +102,7 @@ Todas reescritas como pacotes SKILL.md originais do ANUBIS (`anubis/skills/<nome
 | `rea` | Reverse engineering analysis (integra tooling de RE) |
 | `scopesentry` | Sincronização de assets com ScopeSentry (ou equivalente próprio) |
 
-### 4.2 Portadas do Strix
+### 4.2 Pentest, AppSec e CI
 | Skill | Função |
 |---|---|
 | `penetration-testing` | Fluxo-mãe de pentest (web/API/repo/URL/IP) |
@@ -157,7 +148,7 @@ Seu ambiente já possui uma biblioteca grande de skills `offensive-*` (AD, wifi,
 ### 5.2 Toolset do agente (um módulo por tool)
 `shell` · `agent_browser` (Playwright) · `proxy` (interceptação/replay) · `python_runtime` (scripts de exploit) · `file_editor`/`apply_patch` · `web_search` (OSINT) · `mcp` (servidores externos) · `agents_graph` (spawn/coordenação de sub-agentes) · `graph_tools` (asset/exploration/coverage) · `notes` · `todo` · `thinking` · `threat_model` · `coverage` · `view_image` · `wait_for_user` · `finding_recorder` · `scan_ingest`/`bbot_ingest` · `reporting` · `finish`.
 
-### 5.3 Arsenal pré-instalado no sandbox (imagem Kali com tudo que os dois usam - strix e artex)
+### 5.3 Arsenal pré-instalado no sandbox (imagem Kali com o arsenal ofensivo padrão)
 - **Recon:** subfinder, naabu, httpx, katana, ffuf, nmap, dnsx.
 - **Web:** arjun, dirsearch, wafw00f, gospider, gobuster.
 - **Scanners:** nuclei, sqlmap, dalfox, wapiti, OWASP ZAP.
@@ -209,7 +200,7 @@ Seu ambiente já possui uma biblioteca grande de skills `offensive-*` (AD, wifi,
 ## 9. Próximos passos sugeridos
 1. **Criar o repositório ANUBIS** com a estrutura da seção 3 (esqueleto + logo hacker underground profissional do anubis original +README + LICENSE Apache-2.0).
 2. **Escrever a skill-creator do ANUBIS** (um gerador de SKILL.md padronizado) - já que o objetivo é portar muitas skills, vale automatizar o formato.
-3. **Opcional (deep dive):** rodar `understand-anything`/`graphify` sobre subsistemas específicos quando formos implementá-los (ex.: o loop planner/worker do ARTEX, o `agents_graph` do Strix) para estudar o fluxo antes de reimplementar.
+3. **Opcional (deep dive):** rodar `understand-anything`/`graphify` sobre subsistemas específicos quando formos implementá-los (ex.: o loop planner/worker e o `agents_graph`) para estudar o fluxo antes de reimplementar.
 4. **Portar as 3-4 skills âncora** da Fase 3 como prova de conceito do formato.
 
 ---

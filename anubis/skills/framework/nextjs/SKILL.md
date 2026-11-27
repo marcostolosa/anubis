@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: appsec
-  origin: strix-agents/frameworks/nextjs.md
 ---
 
 # Next.js

@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: recon
-  origin: strix-agents/tooling/katana.md
 ---
 
 # Playbook CLI do Katana

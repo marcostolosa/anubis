@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: exploit
-  origin: strix-agents/vulnerabilities/broken_function_level_authorization.md
 ---
 
 # Broken Function Level Authorization (BFLA)

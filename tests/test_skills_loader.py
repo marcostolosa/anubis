@@ -1,4 +1,4 @@
-"""Testes do loader de skills (fase 3) e do port da biblioteca Strix."""
+"""Testes do loader de skills (fase 3)."""
 
 from __future__ import annotations
 

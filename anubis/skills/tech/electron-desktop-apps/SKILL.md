@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: appsec
-  origin: strix-agents/technologies/electron_desktop_apps.md
 ---
 
 # Electron Desktop Applications

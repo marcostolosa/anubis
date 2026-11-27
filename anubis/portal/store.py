@@ -14,13 +14,14 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from anubis.portal.models import Engagement, ScanRun, User
+from anubis.portal.models import Engagement, LLMConfig, ScanRun, User
 
 
 class _State(BaseModel):
     users: dict[str, User] = Field(default_factory=dict)
     engagements: dict[str, Engagement] = Field(default_factory=dict)
     scans: dict[str, ScanRun] = Field(default_factory=dict)
+    llm_config: LLMConfig | None = None
 
 
 class PortalStore:
@@ -77,6 +78,20 @@ class PortalStore:
         with self._lock:
             return self._state.engagements.get(engagement_id)
 
+    def delete_engagement(self, engagement_id: str) -> list[str]:
+        """Remove o engajamento e seus scans. Devolve os ids de scan removidos."""
+        with self._lock:
+            self._state.engagements.pop(engagement_id, None)
+            removed = [
+                sid
+                for sid, scan in self._state.scans.items()
+                if scan.engagement_id == engagement_id
+            ]
+            for sid in removed:
+                self._state.scans.pop(sid, None)
+            self._flush()
+            return removed
+
     def list_engagements(self) -> list[Engagement]:
         with self._lock:
             return sorted(
@@ -109,3 +124,14 @@ class PortalStore:
             if engagement_id is not None:
                 scans = [s for s in scans if s.engagement_id == engagement_id]
             return sorted(scans, key=lambda s: s.created_at, reverse=True)
+
+    # -- config de LLM -----------------------------------------------------
+    def get_llm_config(self) -> LLMConfig | None:
+        with self._lock:
+            return self._state.llm_config
+
+    def set_llm_config(self, config: LLMConfig) -> LLMConfig:
+        with self._lock:
+            self._state.llm_config = config
+            self._flush()
+            return config

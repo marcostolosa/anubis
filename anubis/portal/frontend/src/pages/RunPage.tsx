@@ -2,11 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { api, ApiError } from "../api";
+import { AgentConsole } from "../components/AgentConsole";
 import { AgentGraph } from "../components/AgentGraph";
 import { CoverageMeter, formatDate, SeverityBadge, Stat, StatusPill } from "../components/ui";
 import { REPORT_FORMATS, type Finding, type GraphView, type ScanRun, type Severity } from "../types";
 
 const SEV_RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+const SEV_ACCENT: Record<Severity, string> = {
+  critical: "bg-sev-critical",
+  high: "bg-sev-high",
+  medium: "bg-sev-medium",
+  low: "bg-sev-low",
+  info: "bg-sev-info",
+};
 const TERMINAL = new Set<ScanRun["status"]>(["completed", "failed", "refused"]);
 
 const LEGEND: { label: string; color: string }[] = [
@@ -31,30 +39,38 @@ function Legend() {
 
 function FindingCard({ finding }: { finding: Finding }) {
   return (
-    <div className="panel p-4">
-      <div className="flex items-start justify-between gap-3">
-        <h4 className="text-sm font-semibold leading-snug text-ink">{finding.title}</h4>
-        <SeverityBadge severity={finding.severity} cvss={finding.cvss} />
+    <article className="panel relative overflow-hidden p-0">
+      <span className={`absolute inset-y-0 left-0 w-1 ${SEV_ACCENT[finding.severity]}`} aria-hidden />
+      <div className="p-5 pl-6">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="text-base font-semibold leading-snug text-ink">{finding.title}</h3>
+          <SeverityBadge severity={finding.severity} cvss={finding.cvss} />
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+          <code className="rounded bg-surface-inset px-1.5 py-0.5 font-mono text-ink-muted">
+            {finding.id}
+          </code>
+          {finding.owasp && <span className="chip">{finding.owasp}</span>}
+          <span className="chip capitalize">{finding.status}</span>
+        </div>
+
+        {finding.description && (
+          <p className="mt-4 max-w-[72ch] whitespace-pre-wrap text-[13.5px] leading-[1.75] text-ink">
+            {finding.description}
+          </p>
+        )}
+
+        {finding.poc && (
+          <div className="mt-4">
+            <p className="label mb-1.5 text-cyan/80">Prova de conceito</p>
+            <pre className="overflow-x-auto rounded-md border border-line bg-base/70 p-3.5 font-mono text-xs leading-relaxed text-ink-muted">
+              {finding.poc}
+            </pre>
+          </div>
+        )}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-faint">
-        <code className="rounded bg-surface-inset px-1.5 py-0.5">{finding.id}</code>
-        {finding.owasp && <span className="chip">{finding.owasp}</span>}
-        <span className="chip">{finding.status}</span>
-      </div>
-      {finding.description && (
-        <p className="mt-3 text-sm leading-relaxed text-ink-muted">{finding.description}</p>
-      )}
-      {finding.poc && (
-        <details className="mt-3 group">
-          <summary className="cursor-pointer text-xs text-cyan hover:text-cyan/80">
-            Prova de conceito
-          </summary>
-          <pre className="mt-2 overflow-x-auto rounded border border-line bg-surface-inset p-3 font-mono text-[11px] leading-relaxed text-ink-muted">
-            {finding.poc}
-          </pre>
-        </details>
-      )}
-    </div>
+    </article>
   );
 }
 
@@ -102,7 +118,7 @@ export function RunPage() {
   const isLive = !TERMINAL.has(scan.status);
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-8">
+    <div className="mx-auto w-full max-w-[1760px] px-6 py-7">
       <Link to={`/engagements/${scan.engagement_id}`} className="text-xs text-ink-muted hover:text-ink">
         ← Engajamento
       </Link>
@@ -121,8 +137,20 @@ export function RunPage() {
         </p>
       )}
 
-      {/* HERO: Graph of Agents em 3D */}
-      <section className="relative mt-5 h-[52vh] min-h-[360px] overflow-hidden rounded-lg border border-line bg-surface-inset shadow-panel">
+      {/* COCKPIT: console ao vivo dos agentes - peca central (interromper + conversar) */}
+      <div className="mt-5 rounded-lg ring-1 ring-gold/25">
+        <AgentConsole scanId={scan.id} live={isLive} />
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Stat label="Findings" value={scan.finding_count} accent="gold" />
+        <Stat label="Turnos" value={scan.turns} accent="cyan" />
+        <Stat label="Agentes" value={agents.length} />
+        <Stat label="Iniciado" value={<span className="text-sm text-ink">{formatDate(scan.started_at)}</span>} />
+      </div>
+
+      {/* Graph of Agents em 3D (abaixo do console) */}
+      <section className="relative mt-6 h-[40vh] min-h-[300px] overflow-hidden rounded-lg border border-line bg-surface-inset shadow-panel">
         <AgentGraph data={graph} />
         <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2">
           <span className={`chip ${isLive ? "border-cyan/40 text-cyan" : "text-ink-muted"}`}>
@@ -139,13 +167,6 @@ export function RunPage() {
         </div>
       </section>
 
-      <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat label="Findings" value={scan.finding_count} accent="gold" />
-        <Stat label="Turnos" value={scan.turns} accent="cyan" />
-        <Stat label="Agentes" value={agents.length} />
-        <Stat label="Iniciado" value={<span className="text-sm text-ink">{formatDate(scan.started_at)}</span>} />
-      </div>
-
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_300px]">
         <section>
           <h2 className="label mb-3">Findings provados</h2>
@@ -154,7 +175,7 @@ export function RunPage() {
               {isLive ? "Aguardando findings do Graph of Agents..." : "Nenhum finding provado neste run."}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="grid gap-4 2xl:grid-cols-2">
               {sorted.map((f) => (
                 <FindingCard key={f.id} finding={f} />
               ))}
@@ -188,9 +209,6 @@ export function RunPage() {
                 </button>
               ))}
             </div>
-            <p className="mt-3 text-[11px] text-ink-faint">
-              Exportado pelo motor (anubis.report.engine): SARIF, Markdown, JSON, CSV, HTML e PDF.
-            </p>
           </div>
         </aside>
       </div>

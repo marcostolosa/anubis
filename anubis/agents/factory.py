@@ -29,7 +29,9 @@ _PROMPTS_DIR = Path(__file__).parent / "prompts"
 _ROLES_DIR = _PROMPTS_DIR / "roles"
 
 #: Tools do agente único da fase 1 (orchestrator agindo sozinho).
-PHASE1_TOOLS: tuple[str, ...] = ("thinking", "notes", "shell", "finish")
+#: Inclui ``load_skill`` para que mesmo no modo single-agent (quick/balanced) o
+#: agente possa carregar playbooks conforme o que surge no teste.
+PHASE1_TOOLS: tuple[str, ...] = ("thinking", "notes", "load_skill", "shell", "finish")
 
 #: Descrição curta de cada papel (injetada no system prompt).
 ROLE_DESCRIPTIONS: dict[Role, str] = {

@@ -86,3 +86,66 @@ export interface GraphView {
 
 export const REPORT_FORMATS = ["md", "json", "csv", "sarif", "html", "pdf"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
+
+export type LLMProvider =
+  | "openrouter"
+  | "anthropic"
+  | "openai"
+  | "google"
+  | "local"
+  | "codex"
+  | "claude";
+
+export interface LLMConfigView {
+  provider: LLMProvider;
+  model: string;
+  fallback_models: string[];
+  api_base: string | null;
+  language: string;
+  configured: boolean;
+  api_key_set: boolean;
+  updated_at: string | null;
+}
+
+export interface LLMConfigInput {
+  provider: LLMProvider;
+  model: string;
+  fallback_models: string[];
+  api_base: string | null;
+  api_key: string | null;
+  language: string;
+}
+
+export interface LLMTestResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface TranscriptEvent {
+  ts: string;
+  agent: string;
+  kind:
+    | "scan_start"
+    | "scan_end"
+    | "agent_spawn"
+    | "message"
+    | "tool_call"
+    | "tool_output"
+    | "analyst"
+    | "finish"
+    | "stopped"
+    | "refused"
+    | "error";
+  text?: string;
+  tool?: string;
+  args?: string;
+  output?: string;
+  role?: string;
+  task?: string;
+  target?: string;
+  mode?: string;
+  status?: string;
+  turns?: number;
+  findings?: number;
+  reason?: string;
+}

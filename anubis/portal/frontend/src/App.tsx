@@ -8,6 +8,7 @@ import { EngagementDetailPage } from "./pages/EngagementDetailPage";
 import { EngagementsPage } from "./pages/EngagementsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RunPage } from "./pages/RunPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 function Splash() {
   return (
@@ -40,6 +41,7 @@ export function App() {
         <Route index element={<EngagementsPage />} />
         <Route path="/engagements/:id" element={<EngagementDetailPage />} />
         <Route path="/scans/:id" element={<RunPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -18,6 +18,7 @@ from __future__ import annotations
 import secrets
 import shutil
 import subprocess  # nosec B404
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,7 +26,8 @@ from pathlib import Path
 from anubis.agents.factory import PHASE1_TOOLS, build_agent
 from anubis.agents.roles import ROLE_TOOLS, Role
 from anubis.config.settings import Settings, apply_scan_mode, load_settings
-from anubis.core.orchestration import AgentRuntime, run_agent_loop
+from anubis.core.events import EventSink, JsonlSink, NullSink, RunControl
+from anubis.core.orchestration import AgentRuntime, language_directive, run_agent_loop
 from anubis.graph.models import AssetKind, Finding
 from anubis.graph.store import GraphStore
 from anubis.guard.approval import default_policy
@@ -34,6 +36,7 @@ from anubis.guard.noise import NoiseGuard
 from anubis.guard.scope import Scope
 from anubis.llm.gateway import LLMGateway
 from anubis.proxy.recorder import Recorder, RecorderError
+from anubis.skills.loader import catalog_brief
 from anubis.sandbox.docker import Sandbox, SandboxError
 from anubis.tools.context import ToolContext, reset_context, set_context
 
@@ -56,6 +59,9 @@ class ScanRequest:
     changed_files: list[str] | None = None
     #: MCP executa servidores externos confiados pelo operador; exige opt-in explícito.
     use_mcp: bool = False
+    #: Diretorio do cockpit ao vivo (transcript.jsonl + control.json + inbox.jsonl).
+    #: Setado pelo portal; None = sem console/controle (ex.: CLI, testes).
+    control_dir: Path | None = None
 
 
 @dataclass
@@ -85,12 +91,23 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
             refused_reason=f"modo de scan inválido: {request.scan_mode}",
         )
 
+    # Cockpit ao vivo: console (transcript) + canal de controle (parada/inbox).
+    monitor_dir = request.control_dir
+    events: EventSink = (
+        JsonlSink(monitor_dir / "transcript.jsonl") if monitor_dir else NullSink()
+    )
+    control = RunControl(monitor_dir) if monitor_dir else None
+    stop_cb = control.should_stop if control else None
+    inbox_cb = control.poll_inbox if control else None
+
     # (a) guard - escopo/RoE.
     scope, refusal = _authorize(request, settings)
     if refusal is not None:
+        events.emit("refused", reason=refusal)
         return ScanResult(exit_code=EXIT_REFUSED, refused_reason=refusal)
 
     scope_text = _scope_text(scope, request.target)
+    events.emit("scan_start", target=request.target, mode=request.scan_mode)
 
     # (b) sandbox + proxy.
     sandbox = Sandbox(settings.sandbox)
@@ -98,6 +115,7 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
     try:
         sandbox.start()
     except SandboxError as exc:
+        events.emit("error", reason=f"sandbox: {exc}")
         return ScanResult(exit_code=EXIT_ERROR, refused_reason=f"sandbox: {exc}")
 
     # Proxy de evidência: opt-in. O binding finding↔tráfego (rotear o sandbox pelo
@@ -157,6 +175,9 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
                 store,
                 mcp_tools=mcp_tools,
                 mcp_connections=mcp_connections,
+                events=events,
+                should_stop=stop_cb,
+                poll_inbox=inbox_cb,
             )
         else:
             # (c/d) agente único (orchestrator agindo sozinho).
@@ -167,7 +188,17 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
                 tool_names=(*PHASE1_TOOLS, *mcp_tools),
                 mcp_connections=mcp_connections,
             )
-            turns = run_agent_loop(agent, _initial_goal(request), settings)
+            turns = run_agent_loop(
+                agent,
+                _initial_goal(request)
+                + language_directive(settings.language)
+                + "\n\n"
+                + catalog_brief(),
+                settings,
+                should_stop=stop_cb,
+                events=events.bind("orchestrator"),
+                poll_inbox=inbox_cb,
+            )
     except Exception as exc:  # noqa: BLE001 - erro inesperado vira EXIT_ERROR, não traceback
         error = f"erro no motor: {exc}"
     finally:
@@ -188,10 +219,12 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
     findings = _collect_findings(ctx, store)
     notes = list(ctx.notes)
     if error is not None:
+        events.emit("scan_end", status="failed", turns=turns, findings=len(findings), reason=error)
         return ScanResult(
             exit_code=EXIT_ERROR, findings=findings, notes=notes, turns=turns, refused_reason=error
         )
 
+    events.emit("scan_end", status="completed", turns=turns, findings=len(findings))
     exit_code = EXIT_OK
     if findings and request.non_interactive:
         exit_code = EXIT_FINDINGS
@@ -287,8 +320,12 @@ def _run_multi_agent(
     *,
     mcp_tools: tuple[str, ...] = (),
     mcp_connections: list[str] | None = None,
+    events: EventSink | None = None,
+    should_stop: Callable[[], bool] | None = None,
+    poll_inbox: Callable[[], list[str]] | None = None,
 ) -> int:
     """Roda o planner + Graph of Agents. Devolve os turnos gastos pelo planner."""
+    sink: EventSink = events or NullSink()
     runtime = AgentRuntime(
         gateway=gateway,
         settings=settings,
@@ -298,6 +335,7 @@ def _run_multi_agent(
         max_workers=settings.agent_workers,
         extra_tool_names=mcp_tools,
         mcp_connections=mcp_connections,
+        events=sink,
     )
     ctx.runtime = runtime
     planner = build_agent(
@@ -309,7 +347,17 @@ def _run_multi_agent(
     )
     try:
         turns = run_agent_loop(
-            planner, _planner_goal(request), settings, llm_lock=runtime.llm_lock
+            planner,
+            _planner_goal(request)
+            + language_directive(settings.language)
+            + "\n\n"
+            + catalog_brief(),
+            settings,
+            llm_lock=runtime.llm_lock,
+            should_stop=should_stop,
+            events=sink.bind("orchestrator"),
+            poll_inbox=poll_inbox,
+            on_turn=store.save,
         )
     finally:
         runtime.shutdown()

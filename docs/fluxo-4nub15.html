@@ -1,0 +1,294 @@
+<title>Fluxo 4NUB15</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Caveat:wght@600;700&display=swap">
+<style>
+  /* Layout: board de operacoes estilo FigJam, faixa-legenda no topo, 6 raias numeradas
+     em fluxo horizontal (scroll lateral só no board; vertical/empilhado no mobile), rodapé meta. */
+  :root{
+    --bg:#0e1116; --panel:#161b23; --panel-2:#1c232d; --ink:#e8edf4; --muted:#9aa7b6;
+    --line:#2a333f; --line-soft:#232b35;
+    --gold:#e0a43b;        /* Anubis / 4NUB15 */
+    --flow-a:#9b8cff;       /* roxo */
+    --flow-b:#4fd1c5;       /* ciano */
+    --ok:#4ec77f; --ok-bg:#15271d;
+    --wip:#e8b24a; --wip-bg:#2a2214;
+    --todo:#7b8794; --todo-bg:#1b2129;
+    --grid:rgba(255,255,255,.028);
+    --shadow:0 1px 0 rgba(255,255,255,.03), 0 10px 24px -14px rgba(0,0,0,.7);
+    color-scheme:dark;
+  }
+  @media (prefers-color-scheme:light){ :root:not([data-theme="dark"]){
+    --bg:#eef1f5; --panel:#ffffff; --panel-2:#f5f7fa; --ink:#1a2230; --muted:#5a6676;
+    --line:#d6dde6; --line-soft:#e4e9ef;
+    --gold:#b5771a; --flow-a:#6a56e8; --flow-b:#118a7e;
+    --ok:#1f9d57; --ok-bg:#e6f6ec; --wip:#b5821a; --wip-bg:#faf2dd; --todo:#6b7684; --todo-bg:#eef1f5;
+    --grid:rgba(10,20,40,.035);
+    --shadow:0 1px 0 rgba(255,255,255,.6), 0 10px 22px -16px rgba(20,30,50,.4);
+    color-scheme:light;
+  }}
+  :root[data-theme="dark"]{
+    --bg:#0e1116; --panel:#161b23; --panel-2:#1c232d; --ink:#e8edf4; --muted:#9aa7b6;
+    --line:#2a333f; --line-soft:#232b35;
+    --gold:#e0a43b; --flow-a:#9b8cff; --flow-b:#4fd1c5;
+    --ok:#4ec77f; --ok-bg:#15271d; --wip:#e8b24a; --wip-bg:#2a2214; --todo:#7b8794; --todo-bg:#1b2129;
+    --grid:rgba(255,255,255,.028);
+    --shadow:0 1px 0 rgba(255,255,255,.03), 0 10px 24px -14px rgba(0,0,0,.7);
+    color-scheme:dark;
+  }
+
+  *{box-sizing:border-box}
+  body{
+    background:
+      radial-gradient(circle at 1px 1px, var(--grid) 1px, transparent 0) 0 0/22px 22px,
+      var(--bg);
+    color:var(--ink);
+    font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    line-height:1.45;
+  }
+  .wrap{
+    padding-block:28px 40px;
+    padding-left:max(18px,env(safe-area-inset-left,0px));
+    padding-right:max(18px,env(safe-area-inset-right,0px));
+    max-width:1500px; margin:0 auto;
+  }
+
+  /* ---------- Cabeçalho ---------- */
+  .head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 22px;margin-bottom:6px}
+  .mark{display:flex;align-items:center;gap:13px;min-width:0}
+  .glyph{width:46px;height:46px;flex:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.4))}
+  .title h1{
+    font-family:"Space Grotesk",sans-serif;font-weight:700;letter-spacing:.01em;
+    font-size:clamp(1.5rem,4.2vw,2.15rem);margin:0;line-height:1.05;
+  }
+  .title h1 b{color:var(--gold)}
+  .title p{margin:.25rem 0 0;color:var(--muted);font-size:.9rem;max-width:52ch}
+  .scrawl{font-family:Caveat,cursive;color:var(--gold);font-size:1.5rem;line-height:1;transform:rotate(-3deg)}
+
+  /* ---------- Faixa de legenda ---------- */
+  .legend{
+    display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;
+    margin:18px 0 6px;padding:11px 15px;border:1px solid var(--line);
+    border-radius:13px;background:var(--panel);box-shadow:var(--shadow);
+  }
+  .legend .grp{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
+  .lg{display:inline-flex;align-items:center;gap:7px;font-size:.78rem;color:var(--muted);font-weight:500}
+  .dot{width:11px;height:11px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.25)}
+  .dot.ok{background:var(--ok)} .dot.wip{background:var(--wip)} .dot.todo{background:var(--todo)}
+  .tag{font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:999px;letter-spacing:.02em;
+    border:1px solid currentColor}
+  .tag.s{color:var(--flow-a)} .tag.a{color:var(--flow-b)} .tag.n{color:var(--gold)}
+  .legend .sep{flex:1 1 20px}
+  .count{font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:.8rem;color:var(--ink);white-space:nowrap}
+  .count b{font-size:1rem}
+  .count .ok{color:var(--ok)} .count .wip{color:var(--wip)} .count .todo{color:var(--todo)}
+
+  /* ---------- Board ---------- */
+  .board{display:flex;gap:0;overflow-x:auto;overflow-y:hidden;padding:14px 2px 20px;scroll-snap-type:x proximity}
+  .lane{flex:0 0 clamp(248px,22vw,290px);min-width:0;scroll-snap-align:start;display:flex;flex-direction:column}
+  .arrow{flex:none;align-self:flex-start;margin-top:64px;width:30px;display:grid;place-items:center;color:var(--line)}
+  .arrow svg{width:26px;height:26px}
+
+  .lane-head{display:flex;align-items:center;gap:10px;padding:0 6px 10px}
+  .num{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:1.6rem;color:var(--gold);
+    line-height:1;opacity:.92;font-variant-numeric:tabular-nums}
+  .lane-head h2{font-family:"Space Grotesk",sans-serif;font-size:.86rem;font-weight:600;margin:0;
+    letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+  .lane-head .sub{display:block;font-family:Caveat,cursive;font-size:1.02rem;color:var(--muted);
+    text-transform:none;letter-spacing:0;font-weight:600;margin-top:1px}
+  .stack{display:flex;flex-direction:column;gap:11px;padding:4px 6px 6px}
+
+  /* post-it */
+  .note{
+    position:relative;background:var(--panel);border:1px solid var(--line);
+    border-left:4px solid var(--todo);border-radius:11px;padding:11px 12px 12px;
+    box-shadow:var(--shadow);
+  }
+  .note.ok{border-left-color:var(--ok)} .note.wip{border-left-color:var(--wip)} .note.todo{border-left-color:var(--todo)}
+  .note .st{position:absolute;top:11px;right:11px;width:10px;height:10px;border-radius:50%}
+  .note.ok .st{background:var(--ok)} .note.wip .st{background:var(--wip)} .note.todo .st{background:var(--todo)}
+  .note h3{font-size:.9rem;font-weight:600;margin:0 16px 4px 0;line-height:1.25}
+  .note p{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4}
+  .note .meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;align-items:center}
+  .mini{font-size:.64rem;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid currentColor;letter-spacing:.02em}
+  .mini.s{color:var(--flow-a)} .mini.a{color:var(--flow-b)} .mini.n{color:var(--gold)}
+  .code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.66rem;color:var(--muted);
+    background:var(--panel-2);border:1px solid var(--line-soft);border-radius:5px;padding:1px 6px}
+
+  /* ---------- Rodapé meta ---------- */
+  .foot{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:14px 15px;box-shadow:var(--shadow)}
+  .card h4{margin:0 0 7px;font-family:"Space Grotesk",sans-serif;font-size:.82rem;letter-spacing:.03em;
+    text-transform:uppercase;color:var(--gold)}
+  .card ul{margin:0;padding-left:1.05em;color:var(--muted);font-size:.8rem;line-height:1.55}
+  .card ul li::marker{color:var(--line)}
+  .card p{margin:0;color:var(--muted);font-size:.8rem}
+  .pill{display:inline-block;font-size:.7rem;font-weight:600;color:var(--ink);background:var(--panel-2);
+    border:1px solid var(--line);border-radius:999px;padding:2px 9px;margin:2px 4px 2px 0}
+
+  .legal{margin-top:20px;font-size:.73rem;color:var(--muted);border-top:1px solid var(--line-soft);
+    padding-top:12px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+  .legal b{color:var(--ink);font-weight:600}
+  .legal .code{font-size:.68rem}
+
+  .hint{display:none;font-family:Caveat,cursive;font-size:1.05rem;color:var(--muted);margin:2px 8px 0;transform:rotate(-1.5deg)}
+
+  @media (max-width:760px){
+    .board{flex-direction:column;overflow-x:visible}
+    .lane{flex:1 1 auto}
+    .arrow{align-self:center;margin:2px 0 6px;transform:rotate(90deg)}
+    .hint{display:block}
+  }
+  @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+
+<div class="wrap">
+
+  <header class="head">
+    <div class="mark">
+      <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--gold)"/><stop offset="1" stop-color="#9c6b16"/>
+        </linearGradient></defs>
+        <path fill="url(#g)" d="M24 3c-6 0-9 4-9 9 0 3 1 5 1 8-3 2-6 6-6 11 0 2 .5 4 1.4 6l3.2-2A9 9 0 0 1 14 40l4-1 2 4h8l2-4 4 1a9 9 0 0 1-.6-5l3.2 2c.9-2 1.4-4 1.4-6 0-5-3-9-6-11 0-3 1-5 1-8 0-5-3-9-9-9Z"/>
+        <circle cx="19" cy="22" r="1.9" fill="var(--bg)"/><circle cx="29" cy="22" r="1.9" fill="var(--bg)"/>
+      </svg>
+      <div class="title">
+        <h1><b>4NUB15</b> · como funciona</h1>
+        <p>Plataforma de pentest autônomo com agentes de IA: executa ferramentas reais, <b style="color:var(--gold)">prova</b> a vulnerabilidade e entrega laudo com evidência. Do escopo ao retest em 6 estágios.</p>
+      </div>
+    </div>
+    <div class="sep" style="flex:1"></div>
+    <div class="scrawl">o que já roda&nbsp;→&nbsp;o que falta</div>
+  </header>
+
+  <div class="legend">
+    <div class="grp">
+      <span class="lg"><span class="dot ok"></span>Pronto</span>
+      <span class="lg"><span class="dot wip"></span>Parcial / em port</span>
+      <span class="lg"><span class="dot todo"></span>Falta (Fase 7 · PTaaS)</span>
+    </div>
+    <span class="sep"></span>
+    <span class="count"><span class="ok">●</span> <b>23</b> prontos · <span class="wip">●</span> <b>7</b> parciais · <span class="todo">●</span> <b>8</b> faltam</span>
+  </div>
+  <p class="hint">deslize ↓ para seguir o fluxo</p>
+
+  <div class="board">
+
+    <!-- 01 -->
+    <section class="lane" aria-label="Estágio 1">
+      <div class="lane-head"><span class="num">01</span><div><h2>Escopo &amp; Entrada</h2><span class="sub">quem autorizou e o quê</span></div></div>
+      <div class="stack">
+        <article class="note wip"><span class="st"></span><h3>Regras do Engajamento (RoE)</h3><p>Registro de cliente, escopo, janela e assinatura. Sem autorização, o motor recusa o alvo.</p><div class="meta"><span class="code">guard/scope.py</span></div></article>
+        <article class="note todo"><span class="st"></span><h3>Portal do consultor/analista</h3><p>Painel multi-tenant para abrir engajamento, acompanhar agentes e baixar laudo.</p><div class="meta"><span class="code">platform/</span></div></article>
+        <article class="note wip"><span class="st"></span><h3>Gatilho CI/CD do cliente</h3><p>Modo headless com exit-code pronto; disparo gerenciado pelo portal ainda falta.</p><div class="meta"><span class="code">cli · quick/diff</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>Alvos suportados</h3><p>Repo/código local, Git, URL/app vivo, OpenAPI/Swagger, Postman, domínio/IP.</p></article>
+      </div>
+    </section>
+
+    <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></svg></div>
+
+    <!-- 02 -->
+    <section class="lane" aria-label="Estágio 2">
+      <div class="lane-head"><span class="num">02</span><div><h2>Cérebro &amp; Dual-Graph</h2><span class="sub">memória e cobertura</span></div></div>
+      <div class="stack">
+        <article class="note ok"><span class="st"></span><h3>Planner + N workers</h3><p>Orchestrator decompõe o goal em <i>intents</i>; agentes executam em paralelo (Graph of Agents).</p><div class="meta"><span class="code">core/orchestration</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>Assets + Exploration Graph</h3><p>O que existe × o que foi tentado e por quê (goal/intent/fact/finding/hint).</p><div class="meta"><span class="code">graph/models.py</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>Coverage ledger</h3><p>Anchors medem a cobertura real do escopo; fecha a rodada quando o goal é provado.</p><div class="meta"><span class="code">graph/store.py</span></div></article>
+        <article class="note wip"><span class="st"></span><h3>Motor event-driven + antiestagnação</h3><p>Loop reage a mutações no grafo; bloqueio de rota após 3 falhas em refino.</p></article>
+        <article class="note todo"><span class="st"></span><h3>PostgreSQL multi-tenant</h3><p>Persistência compartilhada por org/time. Hoje o estado roda local por scan.</p><div class="meta"><span class="code">Fase 7</span></div></article>
+      </div>
+    </section>
+
+    <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></svg></div>
+
+    <!-- 03 -->
+    <section class="lane" aria-label="Estágio 3">
+      <div class="lane-head"><span class="num">03</span><div><h2>Inteligência &amp; Skills</h2><span class="sub">expertise sob demanda</span></div></div>
+      <div class="stack">
+        <article class="note ok"><span class="st"></span><h3>Pool Multi-LLM (API / Local)</h3><p>Gateway LiteLLM com rotação/failover e budgets. OpenAI, Anthropic, Bedrock, Ollama…</p><div class="meta"><span class="code">llm/</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>Skills proprietárias (.md)</h3><p>Formato SKILL.md com frontmatter, carregadas sob demanda via <span class="code">load_skill</span>.</p><div class="meta"><span class="code">skills/loader.py</span></div></article>
+        <article class="note wip"><span class="st"></span><h3>Biblioteca de skills proprietária</h3><p>Skills âncora já implementadas (api-recon, owasp-top-10, web-app…); biblioteca completa em expansão.</p></article>
+        <article class="note ok"><span class="st"></span><h3>Cliente MCP</h3><p>Conecta servidores externos (stdio/http/sse) como ferramentas extras do agente.</p><div class="meta"><span class="code">mcp/client.py</span></div></article>
+      </div>
+    </section>
+
+    <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></svg></div>
+
+    <!-- 04 -->
+    <section class="lane" aria-label="Estágio 4">
+      <div class="lane-head"><span class="num">04</span><div><h2>Governança &amp; Guardrails</h2><span class="sub">trava e não derruba nada</span></div></div>
+      <div class="stack">
+        <article class="note ok"><span class="st"></span><h3>Target Gate (escopo contratual)</h3><p>Recusa destino fora do escopo aprovado antes de qualquer ação.</p><div class="meta"><span class="code">guard/target_gate</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>Approval gate (regras)</h3><p>Regras string/regex/argv-prefix para comandos sensíveis; decisor registrado.</p><div class="meta"><span class="code">guard/approval.py</span></div></article>
+        <article class="note todo"><span class="st"></span><h3>Closed Judge (8 perguntas)</h3><p>Juiz-LLM fechado; falha ou &gt; 256 KiB escala para humano (HITL).</p></article>
+        <article class="note ok"><span class="st"></span><h3>Data Envelope + Noise Governor</h3><p>Nonce de 32 hex neutraliza prompt-injection; perfis quiet/balanced/aggressive + budgets.</p><div class="meta"><span class="code">guard/untrusted · noise</span></div></article>
+      </div>
+    </section>
+
+    <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></svg></div>
+
+    <!-- 05 -->
+    <section class="lane" aria-label="Estágio 5">
+      <div class="lane-head"><span class="num">05</span><div><h2>Sandbox &amp; Execução</h2><span class="sub">ferramentas reais, isolado</span></div></div>
+      <div class="stack">
+        <article class="note ok"><span class="st"></span><h3>Docker efêmero</h3><p>Imagem Kali com arsenal; container descartável por execução. Isolamento por cliente vem no PTaaS.</p><div class="meta"><span class="code">sandbox/docker.py</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>Proxy MITM + Playwright</h3><p>Grava tráfego HTTP(S) e vincula cada finding à evidência verbatim; browser headless.</p><div class="meta"><span class="code">proxy/recorder.py</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>Arsenal: Nuclei, SQLMap &amp; cia</h3><p>subfinder, httpx, katana, ffuf, nmap, dalfox, semgrep, trufflehog, jwt_tool…</p><div class="meta"><span class="code">tools/builtin</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>Python runtime de PoC</h3><p>Agente escreve e roda scripts de exploit dentro do sandbox, lendo os traces.</p></article>
+      </div>
+    </section>
+
+    <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></svg></div>
+
+    <!-- 06 -->
+    <section class="lane" aria-label="Estágio 6">
+      <div class="lane-head"><span class="num">06</span><div><h2>Validação &amp; Retester</h2><span class="sub">prova antes do laudo</span></div></div>
+      <div class="stack">
+        <article class="note wip"><span class="st"></span><h3>POE ≥ 3 + Verbatim Check</h3><p>Escala de prova (0–4): só vira finding com nível ≥ 3 e citação literal validada no tráfego.</p><div class="meta"><span class="code">report/scoring.py</span></div></article>
+        <article class="note ok"><span class="st"></span><h3>CVSS + OWASP + dedupe + export</h3><p>Pontua, classifica, deduplica e exporta SARIF 2.1 / MD / JSON / CSV / PDF.</p><div class="meta"><span class="code">report/engine.py</span></div></article>
+        <article class="note wip"><span class="st"></span><h3>Laudo executivo PDF (SysReptor)</h3><p>Exportador PDF pronto; template SysReptor com marca ainda a conectar.</p><div class="meta"><span class="code">report/pdf.py</span></div></article>
+        <article class="note wip"><span class="st"></span><h3>Retester automático</h3><p>Papel de retester existe (reproducible/fixed/cannot-confirm); disparo após correção a automatizar.</p><div class="meta"><span class="code">agents/roles.py</span></div></article>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="foot">
+    <div class="card">
+      <h4>Dois modos, um motor</h4>
+      <p style="margin-bottom:8px"><span class="pill">CLI self-hosted</span> sandbox local, sua chave de LLM. Bug bounty, dev-loop, air-gap.</p>
+      <p><span class="pill">Cloud · PTaaS</span> multi-tenant, dashboards, agendamento e laudos. O produto comercial.</p>
+    </div>
+    <div class="card">
+      <h4>Entregue (Fases 0–6)</h4>
+      <ul>
+        <li>Fundamentos, CI, LLM layer</li>
+        <li>Motor single-agent + sandbox + proxy</li>
+        <li>Dual-graph + Graph of Agents</li>
+        <li>Skills (loader + âncoras)</li>
+        <li>Guardrails (scope/approval/noise/budget)</li>
+        <li>Relatórios + CI modes + MCP</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Falta · Fase 7 · PTaaS</h4>
+      <ul>
+        <li>Multi-tenancy + RBAC</li>
+        <li>Portal / dashboards de time</li>
+        <li>PostgreSQL multi-tenant</li>
+        <li>Agendamento + API REST</li>
+        <li>Closed Judge + template SysReptor</li>
+        <li>Compliance (SOC2/ISO/PCI)</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="legal">
+    <span><b>Human-in-the-loop</b> em todo o ciclo · operador aprova, intervém e redireciona.</span>
+    <span class="sep" style="flex:1"></span>
+    <span><b>SECURITY TOOL · AUTHORIZED USE ONLY.</b> Apache-2.0 (núcleo) · uso só contra alvos próprios ou autorizados por escrito.</span>
+  </div>
+
+</div>

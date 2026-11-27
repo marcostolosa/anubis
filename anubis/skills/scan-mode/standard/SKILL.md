@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: orchestration
-  origin: strix-agents/scan_modes/standard.md
 ---
 
 # Modo de teste padrão

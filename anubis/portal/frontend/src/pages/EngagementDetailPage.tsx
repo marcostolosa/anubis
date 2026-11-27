@@ -152,7 +152,7 @@ export function EngagementDetailPage() {
   if (!engagement) return <div className="px-8 py-8"><Spinner label="Carregando engajamento..." /></div>;
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-8">
+    <div className="mx-auto w-full max-w-[1760px] px-6 py-7">
       <Link to="/" className="text-xs text-ink-muted hover:text-ink">
         ← Engajamentos
       </Link>

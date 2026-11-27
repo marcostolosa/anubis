@@ -32,7 +32,7 @@ def test_exclusao_vale_do_inicio_ao_fim() -> None:
     assert "Empate vira fora" in prompt
 
 
-def test_estrutura_do_scope_do_strix_preservada() -> None:
+def test_estrutura_do_scope_preservada() -> None:
     prompt = _prompt(
         authorized_targets=[
             {"type": "domain", "value": "example.com", "workspace_path": "/work/acme"},

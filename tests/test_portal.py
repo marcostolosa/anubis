@@ -186,6 +186,63 @@ def test_engagement_and_scan_flow(client: TestClient) -> None:
     assert bad_fmt.status_code == 400
 
 
+def test_llm_settings_unconfigured_then_saved(client: TestClient) -> None:
+    token = _bootstrap(client)
+    headers = _auth(token)
+
+    # sem config ainda
+    initial = client.get("/api/settings/llm", headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["configured"] is False
+
+    # provider local nao exige key, so api_base + model
+    saved = client.put(
+        "/api/settings/llm",
+        headers=headers,
+        json={
+            "provider": "local",
+            "model": "ollama/llama3",
+            "api_base": "http://localhost:11434",
+            "fallback_models": [],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["configured"] is True
+    assert body["provider"] == "local"
+    assert body["api_key_set"] is False
+    assert "api_key" not in body  # a key nunca volta pela API
+
+    # persistiu
+    again = client.get("/api/settings/llm", headers=headers).json()
+    assert again["configured"] is True
+    assert again["model"] == "ollama/llama3"
+
+
+def test_llm_settings_openrouter_requires_key(client: TestClient) -> None:
+    headers = _auth(_bootstrap(client))
+    resp = client.put(
+        "/api/settings/llm",
+        headers=headers,
+        json={"provider": "openrouter", "model": "deepseek/deepseek-chat"},
+    )
+    assert resp.status_code == 422
+    assert "key" in resp.json()["detail"].lower()
+
+
+def test_delete_engagement(client: TestClient) -> None:
+    headers = _auth(_bootstrap(client))
+    created = client.post(
+        "/api/engagements", headers=headers, json={"name": "Alvo X", "roe": _VALID_ROE}
+    )
+    eid = created.json()["id"]
+    assert client.delete(f"/api/engagements/{eid}", headers=headers).status_code == 204
+    assert client.get(f"/api/engagements/{eid}", headers=headers).status_code == 404
+    assert client.get("/api/engagements", headers=headers).json() == []
+    # deletar o que nao existe e 404
+    assert client.delete(f"/api/engagements/{eid}", headers=headers).status_code == 404
+
+
 def test_scan_requires_existing_engagement(client: TestClient) -> None:
     token = _bootstrap(client)
     resp = client.post(

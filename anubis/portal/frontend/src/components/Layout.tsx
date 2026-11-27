@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 
 import { useAuth } from "../auth";
+import { LLMOnboarding } from "./LLMOnboarding";
 import { Logo } from "./Logo";
 
 function NavItem({ to, label }: { to: string; label: string }) {
@@ -33,6 +34,8 @@ export function Layout() {
         <nav className="flex-1 space-y-1 p-3">
           <p className="label px-3 pb-1 pt-2">Operacoes</p>
           <NavItem to="/" label="Engajamentos" />
+          <p className="label px-3 pb-1 pt-4">Sistema</p>
+          <NavItem to="/settings" label="Configuracoes" />
         </nav>
         <div className="space-y-3 border-t border-line p-3">
           <div className="rounded border border-gold/20 bg-gold/5 px-3 py-2">
@@ -57,6 +60,7 @@ export function Layout() {
       <main className="min-w-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
+      <LLMOnboarding />
     </div>
   );
 }

@@ -10,6 +10,7 @@ sai do dual-graph (``graph.json``) escrito pelo motor.
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +29,7 @@ from anubis.core.runner import (
 from anubis.graph.models import Finding
 from anubis.portal.config import PortalSettings
 from anubis.portal.graphview import GraphView, view_for_scan
+from anubis.portal.llm_config import apply_to_settings, inject_env
 from anubis.portal.models import Engagement, ScanRun, ScanStatus
 from anubis.portal.scope_io import write_scope_file
 from anubis.portal.store import PortalStore
@@ -98,11 +100,16 @@ class ScanService:
             scope_file = write_scope_file(engagement.roe, scan_dir / "scope.yml")
             base = self._base_settings or load_settings()
             settings = base.model_copy(update={"runs_dir": Path(scan.run_dir)})
+            llm_cfg = self._store.get_llm_config()
+            if llm_cfg is not None and llm_cfg.configured:
+                inject_env(llm_cfg)
+                settings = apply_to_settings(settings, llm_cfg)
             request = ScanRequest(
                 target=scan.target,
                 scope_file=scope_file,
                 scan_mode=scan.scan_mode.value,
                 non_interactive=True,
+                control_dir=scan_dir,  # cockpit ao vivo: transcript + control + inbox
             )
             result = self._runner(request, settings)
         except Exception as exc:  # noqa: BLE001 - erro inesperado vira FAILED, nao derruba o worker
@@ -148,3 +155,38 @@ class ScanService:
     def live_view(self, scan: ScanRun) -> GraphView:
         """Grafo do Graph of Agents ao vivo (dual-graph real ou topologia base)."""
         return view_for_scan(scan)
+
+    # -- cockpit (console + controle) --------------------------------------
+    def transcript(self, scan: ScanRun, after: int = 0) -> tuple[list[dict[str, object]], int]:
+        """Eventos do run desde a linha ``after``. Devolve ``(eventos, novo_cursor)``."""
+        path = self._scan_dir(scan) / "transcript.jsonl"
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return [], after
+        events: list[dict[str, object]] = []
+        for raw in lines[after:]:
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict):
+                events.append(parsed)
+        return events, len(lines)
+
+    def purge_scan_dir(self, scan_id: str) -> None:
+        """Apaga os arquivos em disco de um scan (evidencia, transcript, grafo)."""
+        shutil.rmtree(self._portal.data_dir / "scans" / scan_id, ignore_errors=True)
+
+    def request_interrupt(self, scan: ScanRun) -> None:
+        """Pede a parada do scan entre turnos (o motor checa ``control.json``)."""
+        path = self._scan_dir(scan) / "control.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"interrupt": True}), encoding="utf-8")
+
+    def send_message(self, scan: ScanRun, text: str) -> None:
+        """Injeta uma mensagem do analista no agente (drenada no proximo turno)."""
+        path = self._scan_dir(scan) / "inbox.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"text": text}, ensure_ascii=False) + "\n")

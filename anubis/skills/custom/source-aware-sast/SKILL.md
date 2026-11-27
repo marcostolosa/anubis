@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: appsec
-  origin: strix-agents/custom/source_aware_sast.md
 ---
 
 # Source-Aware SAST Playbook

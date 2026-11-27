@@ -5,7 +5,8 @@ analysis/
 graphify-out/
 # runs de scan
 anubis_runs/
-strix_runs/
+# estado do portal (usuarios, engajamentos, scans e API keys - NUNCA versionar)
+anubis_portal_data/
 
 # Python
 __pycache__/

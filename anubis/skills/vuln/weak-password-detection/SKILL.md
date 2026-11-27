@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: exploit
-  origin: strix-agents/vulnerabilities/weak_password_detection.md
 ---
 
 # Weak Password Detection / Credential Brute-Force

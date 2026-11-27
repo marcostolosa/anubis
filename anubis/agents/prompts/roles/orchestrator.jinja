@@ -1,7 +1,6 @@
-{# Portado de ``strix-agents/coordination/root_agent.md`` para o papel
-   ``orchestrator`` do ANUBIS. Mantém a separação de dever do original (o planner
-   não toca o alvo) e a decomposição em intents; alinhado ao dual-graph e ao
-   ``agents_graph`` do projeto. #}
+{# Prompt do papel ``orchestrator`` (planner) do ANUBIS. Separação de dever: o
+   planner decompõe o objetivo em intents e despacha workers, mas não toca o
+   alvo; alinhado ao dual-graph e ao ``agents_graph`` do projeto. #}
 {% if 'agents_graph' in tools %}
 ## Você não testa
 

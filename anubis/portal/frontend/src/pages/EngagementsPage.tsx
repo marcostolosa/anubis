@@ -138,8 +138,21 @@ export function EngagementsPage() {
       .catch((err) => setError(err instanceof ApiError ? err.message : "falha ao carregar"));
   }, []);
 
+  async function remove(engagement: Engagement) {
+    const ok = window.confirm(
+      `Excluir o engajamento "${engagement.name}" e TODOS os seus scans?\n\nEsta acao nao pode ser desfeita.`,
+    );
+    if (!ok) return;
+    try {
+      await api.deleteEngagement(engagement.id);
+      setEngagements((prev) => (prev ?? []).filter((x) => x.id !== engagement.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "falha ao excluir");
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-6xl px-8 py-8">
+    <div className="mx-auto w-full max-w-[1760px] px-6 py-7">
       <header className="flex items-end justify-between border-b border-line pb-5">
         <div>
           <p className="label">Operacoes</p>
@@ -166,26 +179,44 @@ export function EngagementsPage() {
             }
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             {engagements.map((e) => (
-              <Link
-                key={e.id}
-                to={`/engagements/${e.id}`}
-                className="panel group block p-5 transition hover:-translate-y-0.5 hover:border-line-strong"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="chip">{e.roe.client || "cliente"}</span>
-                  <span className="font-mono text-[11px] text-ink-faint">{formatDate(e.created_at)}</span>
-                </div>
-                <h3 className="mt-3 text-base font-semibold text-ink group-hover:text-gold-bright">
-                  {e.name}
-                </h3>
-                <dl className="mt-3 space-y-1.5 text-xs text-ink-muted">
-                  <Row k="In scope" v={`${e.roe.in_scope.length} alvo(s)`} />
-                  <Row k="Janela" v={e.roe.window ?? "nao definida"} />
-                  <Row k="Autorizado" v={e.roe.authorized_by ?? "—"} />
-                </dl>
-              </Link>
+              <div key={e.id} className="group relative">
+                <Link
+                  to={`/engagements/${e.id}`}
+                  className="panel block p-5 transition hover:-translate-y-0.5 hover:border-line-strong"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="chip">{e.roe.client || "cliente"}</span>
+                    <span className="font-mono text-[11px] text-ink-faint transition-opacity group-hover:opacity-0">
+                      {formatDate(e.created_at)}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 text-base font-semibold text-ink group-hover:text-gold-bright">
+                    {e.name}
+                  </h3>
+                  <dl className="mt-3 space-y-1.5 text-xs text-ink-muted">
+                    <Row k="In scope" v={`${e.roe.in_scope.length} alvo(s)`} />
+                    <Row k="Janela" v={e.roe.window ?? "nao definida"} />
+                    <Row k="Autorizado" v={e.roe.authorized_by ?? "—"} />
+                  </dl>
+                </Link>
+                <button
+                  onClick={(ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    void remove(e);
+                  }}
+                  className="absolute right-3.5 top-3.5 z-10 rounded-md p-1 text-ink-faint opacity-0 transition hover:bg-sev-critical/10 hover:text-sev-critical focus:opacity-100 group-hover:opacity-100"
+                  title="Excluir engajamento"
+                  aria-label={`Excluir engajamento ${e.name}`}
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h18M8 6V4h8v2m1 0-1 14H7L6 6" />
+                    <path d="M10 11v5M14 11v5" />
+                  </svg>
+                </button>
+              </div>
             ))}
           </div>
         )}

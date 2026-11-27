@@ -51,6 +51,20 @@ def test_allows_glob_de_subdominio(tmp_path: Path) -> None:
     assert scope.allows("shop.example.com")
 
 
+def test_wildcard_cobre_o_apex() -> None:
+    # Convencao de escopo: "*.dominio" tambem autoriza o proprio dominio base.
+    scope = Scope(
+        client="HTB",
+        in_scope=["*.unclaimed.htb"],
+        window="2026-11-01..2026-11-30",
+        authorized_by="z",
+    )
+    assert scope.allows("unclaimed.htb")  # apex
+    assert scope.allows("portal.unclaimed.htb")  # subdominio
+    assert scope.allows("http://unclaimed.htb/login")  # apex via URL
+    assert not scope.allows("unclaimed.htb.evil.com")  # nao e o apex nem subdominio
+
+
 def test_allows_cidr(tmp_path: Path) -> None:
     scope = Scope.load(_write(tmp_path))
     assert scope.allows("10.1.2.3")

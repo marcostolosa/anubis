@@ -45,6 +45,42 @@ class ScanMode(StrEnum):
     DEEP = "deep"
 
 
+class LLMProvider(StrEnum):
+    """Provedor de LLM escolhido no portal.
+
+    Os quatro primeiros usam o backend ``api`` (LiteLLM com uma API key); ``local``
+    e um endpoint OpenAI-compativel (Ollama/LM Studio) via ``api_base``; ``codex`` e
+    ``claude`` usam o login local de assinatura (sem key, sem API externa).
+    """
+
+    OPENROUTER = "openrouter"
+    ANTHROPIC = "anthropic"
+    OPENAI = "openai"
+    GOOGLE = "google"
+    LOCAL = "local"
+    CODEX = "codex"
+    CLAUDE = "claude"
+
+
+class LLMConfig(BaseModel):
+    """Config de LLM do portal, persistida no store.
+
+    ``api_key`` fica gravada apenas no estado local do portal e NUNCA e devolvida
+    pela API (ver ``LLMConfigOut``); e injetada na env do provedor so no disparo do
+    scan. ``model`` e o id do modelo (ex ``deepseek/deepseek-chat`` para OpenRouter,
+    ou o subscription_model para codex/claude).
+    """
+
+    provider: LLMProvider = LLMProvider.OPENROUTER
+    model: str = ""
+    fallback_models: list[str] = Field(default_factory=list)
+    api_base: str | None = None
+    api_key: str | None = None
+    language: str = "pt-BR"
+    configured: bool = False
+    updated_at: datetime | None = None
+
+
 class User(BaseModel):
     """Consultor ou admin do portal (uma unica organizacao no MVP)."""
 

@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: recon
-  origin: strix-agents/tooling/hurl.md
 ---
 
 # Playbook de regressão de segurança com Hurl

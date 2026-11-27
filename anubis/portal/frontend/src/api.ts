@@ -2,10 +2,14 @@ import type {
   Engagement,
   Finding,
   GraphView,
+  LLMConfigInput,
+  LLMConfigView,
+  LLMTestResult,
   RoE,
   Role,
   ScanMode,
   ScanRun,
+  TranscriptEvent,
   User,
 } from "./types";
 
@@ -87,6 +91,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name, roe }),
     }),
+  deleteEngagement: (id: string) =>
+    request<void>(`/engagements/${id}`, { method: "DELETE" }),
 
   listScans: (engagementId: string) =>
     request<ScanRun[]>(`/engagements/${engagementId}/scans`),
@@ -98,6 +104,30 @@ export const api = {
   getScan: (id: string) => request<ScanRun>(`/scans/${id}`),
   getGraph: (id: string) => request<GraphView>(`/scans/${id}/graph`),
   getFindings: (id: string) => request<Finding[]>(`/scans/${id}/findings`),
+
+  getTranscript: (id: string, after: number) =>
+    request<{ events: TranscriptEvent[]; cursor: number }>(
+      `/scans/${id}/transcript?after=${after}`,
+    ),
+  interruptScan: (id: string) =>
+    request<{ ok: boolean }>(`/scans/${id}/interrupt`, { method: "POST" }),
+  sendMessage: (id: string, text: string) =>
+    request<{ ok: boolean }>(`/scans/${id}/message`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+
+  getLLMSettings: () => request<LLMConfigView>("/settings/llm"),
+  putLLMSettings: (body: LLMConfigInput) =>
+    request<LLMConfigView>("/settings/llm", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  testLLMSettings: (body: LLMConfigInput) =>
+    request<LLMTestResult>("/settings/llm/test", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   async downloadReport(scanId: string, format: string): Promise<void> {
     const token = getToken();

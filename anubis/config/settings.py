@@ -157,6 +157,10 @@ class Settings(BaseSettings):
     )
 
     runs_dir: Path = Field(Path("anubis_runs"), description="Diretório de saída dos runs.")
+    language: str = Field(
+        "pt-BR",
+        description="Idioma em que os agentes raciocinam e se comunicam (padrão pt-BR).",
+    )
     database_url: str = Field(
         "postgresql://anubis:anubis@localhost:5432/anubis", description="PostgreSQL."
     )

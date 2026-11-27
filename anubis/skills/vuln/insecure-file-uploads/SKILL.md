@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: exploit
-  origin: strix-agents/vulnerabilities/insecure_file_uploads.md
 ---
 
 # Insecure File Uploads

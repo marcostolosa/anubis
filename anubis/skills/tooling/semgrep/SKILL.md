@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: recon
-  origin: strix-agents/tooling/semgrep.md
 ---
 
 # Playbook CLI do Semgrep

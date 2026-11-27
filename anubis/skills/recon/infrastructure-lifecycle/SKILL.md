@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: recon
-  origin: strix-agents/reconnaissance/infrastructure_lyfecycle.md
 ---
 
 # Infrastructure Lifecycle Trust

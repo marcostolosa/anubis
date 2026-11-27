@@ -26,6 +26,7 @@ from typing import Any
 from anubis.agents.factory import Agent, build_agent
 from anubis.agents.roles import ROLE_TOOLS, Role
 from anubis.config.settings import Settings
+from anubis.core.events import EventSink, NullSink, clip
 from anubis.graph.models import IntentStatus, build_finding
 from anubis.graph.store import GraphStore
 from anubis.guard.untrusted import wrap as wrap_untrusted
@@ -36,12 +37,38 @@ from anubis.llm.gateway import (
     LLMResponse,
     ToolCall,
 )
+from anubis.skills.loader import catalog_brief
 from anubis.tools.context import ToolContext, reset_context, set_context
 
 logger = logging.getLogger(__name__)
 
 #: Tools cuja chamada encerra o loop do agente.
 TERMINAL_TOOLS: frozenset[str] = frozenset({"finish", "agent_finish"})
+
+#: Teto de caracteres de UMA saida de tool injetada no contexto do LLM. Um
+#: ``curl`` numa pagina de 1.3MB estourava o limite do modelo (context length);
+#: truncamos a saida antes de ela virar mensagem (o agente nao precisa do corpo
+#: inteiro - so o suficiente para decidir o proximo passo).
+MAX_TOOL_OUTPUT_CHARS = 24_000
+
+#: Teto do historico de mensagens (chars). Acima disso, descartamos os turnos
+#: mais antigos (preservando system + goal) para nunca estourar o contexto.
+MAX_CONTEXT_CHARS = 400_000
+
+
+def language_directive(language: str) -> str:
+    """Diretriz de idioma anexada ao goal: o agente se comunica neste idioma.
+
+    A maioria dos analistas e do Brasil, entao o padrao e pt-BR. Vale para
+    raciocinio (thinking), notas, mensagens e o resumo final - NAO para os
+    comandos de shell, que seguem a sintaxe das ferramentas.
+    """
+    lang = (language or "pt-BR").strip() or "pt-BR"
+    return (
+        f"\n\nIDIOMA: comunique-se SEMPRE em {lang}. Seu raciocinio (thinking), "
+        f"notas, mensagens ao analista e o resumo final devem estar em {lang}, "
+        "independentemente do idioma da saida das ferramentas ou do alvo."
+    )
 
 #: Tools cuja saida traz dado do alvo/externo e precisa do boundary de nao-confiavel
 #: (anti prompt-injection). As demais (thinking, notes, load_skill, graph_tools,
@@ -62,13 +89,20 @@ def run_agent_loop(
     llm_lock: threading.Lock | None = None,
     should_stop: Callable[[], bool] | None = None,
     inbox: list[str] | None = None,
+    events: EventSink | None = None,
+    poll_inbox: Callable[[], list[str]] | None = None,
+    on_turn: Callable[[], object] | None = None,
 ) -> int:
     """Roda o loop de tool-calling de ``agent`` ate encerrar. Devolve nº de turnos.
 
     - ``llm_lock``: serializa o acesso ao gateway (budget global) entre agentes.
     - ``should_stop``: predicado consultado a cada turno (ex.: agente parado/encerrado).
     - ``inbox``: mensagens de coordenacao drenadas como ``user`` a cada turno.
+    - ``events``: sink do console ao vivo (fala do agente, tool-calls, outputs).
+    - ``poll_inbox``: busca mensagens novas do analista a cada turno (cockpit).
+    - ``on_turn``: chamado ao fim de cada turno (ex.: persistir o grafo ao vivo).
     """
+    sink: EventSink = events or NullSink()
     messages: list[dict[str, object]] = [
         {"role": "system", "content": agent.instructions},
         {"role": "user", "content": goal},
@@ -78,15 +112,28 @@ def run_agent_loop(
     turns = 0
     while turns < settings.llm.turn_budget:
         if should_stop is not None and should_stop():
+            sink.emit("stopped", reason="parada solicitada pelo analista")
             break
         if agent.gateway.budget_exceeded():
             break
+        if poll_inbox is not None:
+            new_msgs = poll_inbox()
+            if new_msgs:
+                if inbox is None:
+                    inbox = []
+                for msg in new_msgs:
+                    sink.emit("analyst", text=msg)
+                inbox.extend(new_msgs)
         _drain_inbox(messages, inbox)
+        _trim_context(messages, MAX_CONTEXT_CHARS)
         turns += 1
         try:
             resp = _complete(agent.gateway, messages, tools, llm_lock)
         except (BudgetExceededError, LLMError):
             break
+
+        if resp.content:
+            sink.emit("message", text=clip(resp.content))
 
         if not resp.tool_calls:
             break  # agente concluiu sem mais acoes
@@ -94,8 +141,13 @@ def run_agent_loop(
         messages.append(_assistant_message(resp))
         finished = False
         for call in resp.tool_calls:
+            sink.emit("tool_call", tool=call.name, args=clip(call.arguments, 1500))
             output = _execute_tool(agent, call)
-            content = wrap_untrusted(output) if call.name in UNTRUSTED_OUTPUT_TOOLS else output
+            sink.emit("tool_output", tool=call.name, output=clip(output))
+            # Cap ANTES de virar mensagem: uma saida gigante (pagina de 1MB+)
+            # nao pode entrar inteira no contexto do LLM (estoura o limite).
+            capped = clip(output, MAX_TOOL_OUTPUT_CHARS)
+            content = wrap_untrusted(capped) if call.name in UNTRUSTED_OUTPUT_TOOLS else capped
             messages.append(
                 {
                     "role": "tool",
@@ -106,6 +158,8 @@ def run_agent_loop(
             )
             if call.name in TERMINAL_TOOLS:
                 finished = True
+        if on_turn is not None:
+            on_turn()
         if finished or (should_stop is not None and should_stop()):
             break
 
@@ -122,6 +176,32 @@ def _complete(
         return gateway.complete(messages, tools=tools, tool_choice="auto")
     with llm_lock:
         return gateway.complete(messages, tools=tools, tool_choice="auto")
+
+
+def _context_chars(messages: list[dict[str, object]]) -> int:
+    """Tamanho aproximado do historico (conteudo + tool_calls serializados)."""
+    total = 0
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, str):
+            total += len(content)
+        tool_calls = message.get("tool_calls")
+        if tool_calls:
+            total += len(json.dumps(tool_calls))
+    return total
+
+
+def _trim_context(messages: list[dict[str, object]], budget: int) -> None:
+    """Descarta os turnos mais antigos ate o historico caber em ``budget`` chars.
+
+    Preserva ``messages[0]`` (system) e ``messages[1]`` (goal inicial). Remove
+    sempre um grupo completo - a mensagem no indice 2 e as ``tool`` que a seguem -
+    para nunca deixar um tool-result orfao, o que a API do provedor rejeita.
+    """
+    while len(messages) > 2 and _context_chars(messages) > budget:
+        del messages[2]
+        while len(messages) > 2 and messages[2].get("role") == "tool":
+            del messages[2]
 
 
 def _drain_inbox(messages: list[dict[str, object]], inbox: list[str] | None) -> None:
@@ -203,6 +283,7 @@ class AgentRuntime:
         max_workers: int = 4,
         extra_tool_names: tuple[str, ...] = (),
         mcp_connections: list[str] | None = None,
+        events: EventSink | None = None,
     ) -> None:
         self.gateway = gateway
         self.settings = settings
@@ -211,6 +292,7 @@ class AgentRuntime:
         self.root_ctx = root_ctx
         self.extra_tool_names = extra_tool_names
         self.mcp_connections = mcp_connections or []
+        self.events: EventSink = events or NullSink()
         self.llm_lock: threading.Lock = threading.Lock()
         self._agents: dict[str, SpawnedAgent] = {}
         self._lock = threading.Lock()
@@ -361,13 +443,24 @@ class AgentRuntime:
                 tool_names=role_tools(spawned.role) + self.extra_tool_names,
                 mcp_connections=self.mcp_connections,
             )
+            self.events.emit(
+                "agent_spawn",
+                agent=spawned.name,
+                role=spawned.role.value,
+                task=spawned.task,
+            )
             spawned.turns = run_agent_loop(
                 agent,
-                _worker_goal(spawned),
+                _worker_goal(spawned)
+                + language_directive(self.settings.language)
+                + "\n\n"
+                + catalog_brief(),
                 self.settings,
                 llm_lock=self.llm_lock,
                 should_stop=spawned.is_done,
                 inbox=spawned.inbox,
+                events=self.events.bind(spawned.name),
+                on_turn=self.store.save,
             )
             _finalize_worker(self.store, spawned)
         except Exception as exc:  # noqa: BLE001 - falha do worker nao derruba o scan

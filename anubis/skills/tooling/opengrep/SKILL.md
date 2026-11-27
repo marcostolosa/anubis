@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: recon
-  origin: strix-agents/tooling/opengrep.md
 ---
 
 # Playbook CLI do Opengrep
@@ -32,7 +31,7 @@ Sintaxe canônica:
 `opengrep scan [flags] [targets]`
 
 Rules embarcadas:
-- `/opt/opengrep-rules` guarda o ruleset completo, um diretório por linguagem (`python`, `javascript`, `typescript`, `go`, `java`, `php`, `ruby`, …) mais `generic/secrets`, `dockerfile`, `terraform`, `yaml` e `strix` (regras escritas pela Strix, por exemplo actions do GitHub sem pin em commit SHA)
+- `/opt/opengrep-rules` guarda o ruleset completo, um diretório por linguagem (`python`, `javascript`, `typescript`, `go`, `java`, `php`, `ruby`, …) mais `generic/secrets`, `dockerfile`, `terraform` e `yaml`
 - Rules de framework ficam sob a linguagem (`python/django`, `python/flask`, `javascript/express`, …)
 
 Flags de alto sinal:

@@ -16,7 +16,18 @@ from anubis.tools.builtin.agents_graph import agents_graph
 from anubis.tools.context import ToolContext, reset_context, set_context
 
 
-def _fake_loop(agent, goal, settings, *, llm_lock=None, should_stop=None, inbox=None):
+def _fake_loop(
+    agent,
+    goal,
+    settings,
+    *,
+    llm_lock=None,
+    should_stop=None,
+    inbox=None,
+    events=None,
+    poll_inbox=None,
+    on_turn=None,
+):
     """Simula um worker: escreve no grafo e encerra via agent_finish (sem LLM)."""
     from anubis.tools.context import current_context
 
@@ -139,7 +150,18 @@ def test_worker_sem_agent_finish_marca_intent_failed(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # loop que NAO chama agent_finish (simula estouro de budget / sem acao)
-    def loop_sem_finish(agent, goal, settings, *, llm_lock=None, should_stop=None, inbox=None):
+    def loop_sem_finish(
+        agent,
+        goal,
+        settings,
+        *,
+        llm_lock=None,
+        should_stop=None,
+        inbox=None,
+        events=None,
+        poll_inbox=None,
+        on_turn=None,
+    ):
         return 0
 
     monkeypatch.setattr(orchestration, "run_agent_loop", loop_sem_finish)

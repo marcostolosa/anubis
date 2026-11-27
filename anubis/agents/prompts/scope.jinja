@@ -1,8 +1,6 @@
-{# Portado de ``strix-agents/prompts/scope.jinja``.
-   Diferença deliberada: no Strix o usuário define o escopo e o agente nunca
-   recusa. No ANUBIS a autoridade é ``anubis.guard.scope`` — o registro de
-   autorização/RoE. Instrução do usuário pode RESTRINGIR o escopo, nunca ampliar.
-   A estrutura de renderização (alvos autorizados + conexões MCP) foi preservada. #}
+{# Prompt de escopo do ANUBIS. A autoridade é ``anubis.guard.scope`` — o registro
+   de autorização/RoE. Instrução do usuário pode RESTRINGIR o escopo, nunca
+   ampliar. Renderiza os alvos autorizados + as conexões MCP ativas. #}
 ESCOPO AUTORIZADO — FONTE DE VERDADE: ``anubis.guard.scope``
 {{ scope }}
 

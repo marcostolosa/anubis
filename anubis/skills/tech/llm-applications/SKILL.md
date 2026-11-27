@@ -5,7 +5,6 @@ license: Apache-2.0
 metadata:
   author: anubis
   category: appsec
-  origin: strix-agents/technologies/llm_applications.md
 ---
 
 # LLM Application Security
