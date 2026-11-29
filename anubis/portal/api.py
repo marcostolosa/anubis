@@ -53,8 +53,9 @@ from anubis.portal.schemas import (
     SysReptorConfigIn,
     SysReptorConfigOut,
     SysReptorDesign,
-    SysReptorDesignsOut,
+    SysReptorOptionsOut,
     SysReptorPushResult,
+    SysReptorTemplate,
     TokenResponse,
     TranscriptOut,
     UserOut,
@@ -305,6 +306,7 @@ def _sysreptor_out(cfg: SysReptorConfig | None) -> SysReptorConfigOut:
         return SysReptorConfigOut(
             base_url=_DEFAULT_SYSREPTOR_URL,
             design_id=cfg.design_id if cfg else "",
+            finding_template_id=cfg.finding_template_id if cfg else "",
             configured=bool(cfg and cfg.configured),
             token_set=bool(cfg and cfg.token),
             updated_at=cfg.updated_at if cfg else None,
@@ -312,6 +314,7 @@ def _sysreptor_out(cfg: SysReptorConfig | None) -> SysReptorConfigOut:
     return SysReptorConfigOut(
         base_url=cfg.base_url,
         design_id=cfg.design_id,
+        finding_template_id=cfg.finding_template_id,
         configured=cfg.configured,
         token_set=bool(cfg.token),
         updated_at=cfg.updated_at,
@@ -326,13 +329,17 @@ def get_sysreptor_settings(
     return _sysreptor_out(store.get_sysreptor_config())
 
 
-@router.post("/settings/sysreptor/designs", response_model=SysReptorDesignsOut)
-def list_sysreptor_designs(
+@router.post("/settings/sysreptor/options", response_model=SysReptorOptionsOut)
+def list_sysreptor_options(
     body: SysReptorConfigIn,
     store: PortalStore = Depends(get_store),
     _admin: User = Depends(require_admin),
-) -> SysReptorDesignsOut:
-    """Lista os designs/templates do SysReptor para o usuario escolher no portal."""
+) -> SysReptorOptionsOut:
+    """Lista designs e finding templates do SysReptor para o operador escolher.
+
+    Faz as duas chamadas da API (``projecttypes`` e ``findingtemplates``) com o
+    token informado (ou o ja salvo) e devolve as duas listas num unico retorno.
+    """
     from anubis.report.sysreptor_client import SysReptorClient, SysReptorError
 
     existing = store.get_sysreptor_config()
@@ -344,11 +351,16 @@ def list_sysreptor_designs(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "informe o token do SysReptor."
         )
+    client = SysReptorClient(base, token, "")
     try:
-        designs = SysReptorClient(base, token, "").list_designs()
+        designs = client.list_designs()
+        templates = client.list_templates()
     except SysReptorError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
-    return SysReptorDesignsOut(designs=[SysReptorDesign(**d) for d in designs])
+    return SysReptorOptionsOut(
+        designs=[SysReptorDesign(**d) for d in designs],
+        templates=[SysReptorTemplate(**t) for t in templates],
+    )
 
 
 @router.put("/settings/sysreptor", response_model=SysReptorConfigOut)
@@ -371,6 +383,7 @@ def put_sysreptor_settings(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "informe o token e o design (template) do SysReptor.",
         )
+    template_id = body.finding_template_id.strip()
     try:
         SysReptorClient(base, token, design).test()
     except SysReptorError as exc:
@@ -379,6 +392,7 @@ def put_sysreptor_settings(
         base_url=base,
         token=token,
         design_id=design,
+        finding_template_id=template_id,
         configured=True,
         updated_at=datetime.now(UTC),
     )

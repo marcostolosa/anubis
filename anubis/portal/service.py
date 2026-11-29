@@ -285,7 +285,9 @@ class ScanService:
         if cfg is None or not cfg.configured:
             raise RuntimeError("SysReptor nao configurado")
         findings = self.load_findings(scan)
-        client = SysReptorClient(cfg.base_url, cfg.token, cfg.design_id)
+        client = SysReptorClient(
+            cfg.base_url, cfg.token, cfg.design_id, cfg.finding_template_id
+        )
         name = f"ANUBIS - {scan.target} ({scan.id})"
         url = client.push(name, findings)
         return url, len(findings)

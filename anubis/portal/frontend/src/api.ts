@@ -20,6 +20,7 @@ import type {
   SkillValidateResult,
   SysReptorConfigInput,
   SysReptorConfigView,
+  SysReptorOptions,
   TranscriptEvent,
   User,
 } from "./types";
@@ -185,11 +186,11 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
-  listSysreptorDesigns: (body: SysReptorConfigInput) =>
-    request<{ designs: { id: string; name: string; scope: string }[] }>(
-      "/settings/sysreptor/designs",
-      { method: "POST", body: JSON.stringify(body) },
-    ),
+  listSysreptorOptions: (body: SysReptorConfigInput) =>
+    request<SysReptorOptions>("/settings/sysreptor/options", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   getCaidoSettings: () => request<CaidoConfigView>("/settings/caido"),
   putCaidoSettings: (body: CaidoConfigInput) =>
     request<CaidoConfigView>("/settings/caido", {

@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bot, Crosshair, Maximize2, ShieldAlert, Sparkles, X } from "lucide-react";
+import {
+  Bot,
+  Crosshair,
+  Maximize2,
+  Minimize2,
+  Plus,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  Terminal,
+  X,
+} from "lucide-react";
 
-import type { GraphNode, GraphView, NodeKind, NodeStatus } from "../types";
+import type { GraphNode, GraphView, NodeKind, NodeStatus, TranscriptEvent } from "../types";
 
 /**
  * Mapa mental do run: arvore pai -> filho (orchestrator -> agentes -> findings/
@@ -9,6 +20,10 @@ import type { GraphNode, GraphView, NodeKind, NodeStatus } from "../types";
  * para a direita, conectores curvos, estado por cor + forma + rotulo (nunca so
  * cor), realce da cadeia causal ao selecionar, colapso de subarvores e pan/zoom.
  * Render em SVG (sem WebGL): leve, nitido e legivel no claro e no escuro.
+ *
+ * Edicao pelo operador: arrastar nos (reposicionar), anotar um no na barra lateral
+ * e dar ORDENS ao master pelo grafo (nova tarefa / parar agente) - que viram
+ * mensagens no canal operador->master (o master decide e despacha).
  */
 
 const KIND_LABEL: Record<NodeKind, string> = {
@@ -41,6 +56,9 @@ const KIND_ICON: Record<NodeKind, typeof Bot> = {
   target: Crosshair,
   finding: ShieldAlert,
 };
+
+//: Papeis de tarefa que o operador pode criar pelo grafo (ordem ao master).
+const TASK_ROLES = ["recon", "exploit", "post_exploit", "reporter", "retester"] as const;
 
 // Geometria do layout (coordenadas do mundo, pre-transform).
 const NODE_W = 188;
@@ -179,9 +197,67 @@ function causalChain(data: GraphView, id: string): Set<string> {
   return chain;
 }
 
-function NodeDetail({ node, onClose }: { node: GraphNode; onClose: () => void }) {
+/** Uma linha curta descrevendo um evento do agente, para a barra de detalhe. */
+function eventLine(ev: TranscriptEvent): string | null {
+  const one = (s: string, max = 70) => {
+    const line = (s.split("\n").find((l) => l.trim()) ?? "").trim();
+    return line.length > max ? line.slice(0, max - 1) + "…" : line;
+  };
+  switch (ev.kind) {
+    case "tool_call": {
+      if (ev.tool === "shell") {
+        try {
+          const a = JSON.parse(ev.args ?? "{}");
+          return `$ ${one(String(a.command ?? a.cmd ?? ""))}`;
+        } catch {
+          return "$ comando";
+        }
+      }
+      if (ev.tool === "agent_finish") return "concluiu";
+      if (ev.tool === "thinking") return "raciocínio";
+      return ev.tool ? `ferramenta: ${ev.tool}` : null;
+    }
+    case "message":
+      return ev.text?.trim() ? one(ev.text) : null;
+    case "agent_spawn":
+      return `despachou ${ev.role ?? "agente"}`;
+    case "agent_fail":
+      return `falhou: ${one(ev.summary ?? ev.reason ?? "", 50)}`;
+    case "ask_operator":
+      return "perguntou ao operador";
+    case "phase_changed":
+      return `fase: ${ev.phase ?? "?"}`;
+    default:
+      return null;
+  }
+}
+
+function NodeDetail({
+  node,
+  events,
+  note,
+  onChangeNote,
+  onStop,
+  onClose,
+}: {
+  node: GraphNode;
+  events: TranscriptEvent[];
+  note: string;
+  onChangeNote: (v: string) => void;
+  onStop?: () => void;
+  onClose: () => void;
+}) {
+  const own = node.agent
+    ? events.filter((e) => (e.agent || "orchestrator") === node.agent)
+    : [];
+  const lines: { t: string; ts: string }[] = [];
+  for (let i = own.length - 1; i >= 0 && lines.length < 8; i--) {
+    const l = eventLine(own[i]);
+    if (l) lines.push({ t: l, ts: own[i].ts });
+  }
+  const canStop = node.kind === "agent" && node.status === "running" && !!onStop;
   return (
-    <div className="absolute right-4 top-4 z-10 w-64 rounded-lg border border-line-strong bg-surface/95 p-3.5 shadow-panel backdrop-blur">
+    <div className="absolute right-3 top-3 bottom-3 z-10 flex w-72 flex-col rounded-lg border border-line-strong bg-surface/95 p-3.5 shadow-panel backdrop-blur">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="label text-gold/80">{KIND_LABEL[node.kind] ?? node.kind}</p>
@@ -219,6 +295,45 @@ function NodeDetail({ node, onClose }: { node: GraphNode; onClose: () => void })
           <dd className="truncate font-mono text-ink-faint">{node.id}</dd>
         </div>
       </dl>
+
+      {node.agent && lines.length > 0 && (
+        <div className="mt-3 flex min-h-0 flex-1 flex-col">
+          <p className="label mb-1 flex items-center gap-1.5 text-ink-faint">
+            <Terminal className="h-3 w-3" /> Atividade recente
+          </p>
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+            {lines.map((l, i) => (
+              <div key={i} className="flex items-baseline gap-1.5 text-[11px]">
+                <span className="shrink-0 font-mono text-ink-faint">
+                  {new Date(l.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                </span>
+                <span className="min-w-0 break-words font-mono text-ink-muted">{l.t}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Anotacao do operador (local, por no). */}
+      <div className="mt-3">
+        <p className="label mb-1 text-ink-faint">Anotação</p>
+        <textarea
+          value={note}
+          onChange={(e) => onChangeNote(e.target.value)}
+          placeholder="nota do operador sobre este nó…"
+          className="field h-14 w-full resize-none text-[11px]"
+        />
+      </div>
+
+      {canStop && (
+        <button
+          onClick={onStop}
+          className="mt-2 flex items-center justify-center gap-1.5 rounded-md border border-sev-high/40 px-2 py-1.5 text-[11px] text-sev-high hover:bg-sev-high/10"
+        >
+          <Square className="h-3 w-3" /> Parar agente (ordem ao master)
+        </button>
+      )}
+      {node.agent && <p className="mt-2 text-[10px] text-ink-faint">O console está filtrado neste agente.</p>}
     </div>
   );
 }
@@ -231,18 +346,36 @@ interface View {
 
 export function AgentGraph({
   data,
+  events = [],
   onSelectAgent,
+  expanded = false,
+  onToggleExpand,
+  onOperatorOrder,
 }: {
   data: GraphView | null;
+  events?: TranscriptEvent[];
   onSelectAgent?: (agent: string | null) => void;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
+  //: Ordem do operador pelo grafo (nova tarefa / parar agente) -> vai pro master.
+  onOperatorOrder?: (text: string) => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 360 });
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<GraphNode | null>(null);
   const [view, setView] = useState<View>({ tx: 0, ty: 0, k: 1 });
+  //: Posicoes arrastadas pelo operador (sobrepoem o layout automatico), por no.
+  const [positions, setPositions] = useState<Map<string, { x: number; y: number }>>(new Map());
+  //: Anotacoes do operador por no (locais a sessao).
+  const [notes, setNotes] = useState<Map<string, string>>(new Map());
+  const [showNewTask, setShowNewTask] = useState(false);
+  const [taskRole, setTaskRole] = useState<string>("recon");
+  const [taskObjective, setTaskObjective] = useState("");
   const userMoved = useRef(false);
   const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+  const nodeDrag = useRef<{ id: string; px: number; py: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const justDragged = useRef(false);
 
   const layout = useMemo(
     () => (data ? buildLayout(data, collapsed) : null),
@@ -251,6 +384,12 @@ export function AgentGraph({
   const chain = useMemo(
     () => (data && selected ? causalChain(data, selected.id) : null),
     [data, selected],
+  );
+
+  // Coordenada efetiva de um no: a posicao arrastada, senao a do layout.
+  const ePos = useCallback(
+    (p: Placed) => positions.get(p.node.id) ?? { x: p.x, y: p.y },
+    [positions],
   );
 
   useEffect(() => {
@@ -326,6 +465,14 @@ export function AgentGraph({
     (e.target as Element).setPointerCapture?.(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    const nd = nodeDrag.current;
+    if (nd) {
+      if (Math.abs(e.clientX - nd.px) + Math.abs(e.clientY - nd.py) > 2) nd.moved = true;
+      const dx = (e.clientX - nd.px) / view.k;
+      const dy = (e.clientY - nd.py) / view.k;
+      setPositions((prev) => new Map(prev).set(nd.id, { x: nd.ox + dx, y: nd.oy + dy }));
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
@@ -334,7 +481,21 @@ export function AgentGraph({
     setView((v) => ({ ...v, tx: d.tx + dx, ty: d.ty + dy }));
   };
   const endDrag = () => {
+    if (nodeDrag.current) {
+      justDragged.current = nodeDrag.current.moved;
+      nodeDrag.current = null;
+      return;
+    }
     drag.current = null;
+  };
+
+  const onNodePointerDown = (e: React.PointerEvent, p: Placed) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const cur = ePos(p);
+    userMoved.current = true;
+    nodeDrag.current = { id: p.node.id, px: e.clientX, py: e.clientY, ox: cur.x, oy: cur.y, moved: false };
+    (e.target as Element).setPointerCapture?.(e.pointerId);
   };
 
   const toggleCollapse = (id: string) => {
@@ -345,6 +506,19 @@ export function AgentGraph({
       else next.add(id);
       return next;
     });
+  };
+
+  const submitNewTask = () => {
+    const obj = taskObjective.trim();
+    if (!obj || !onOperatorOrder) return;
+    onOperatorOrder(`[tarefa do operador] crie um agente ${taskRole} para: ${obj}`);
+    setTaskObjective("");
+    setShowNewTask(false);
+  };
+
+  const stopNode = (node: GraphNode) => {
+    if (!onOperatorOrder || !node.agent) return;
+    onOperatorOrder(`[ordem do operador] pare o agente ${node.agent}`);
   };
 
   if (!layout || layout.placed.length === 0) {
@@ -367,10 +541,12 @@ export function AgentGraph({
         <g transform={`translate(${view.tx},${view.ty}) scale(${view.k})`}>
           {/* Conectores pai -> filho (curva de bezier horizontal). */}
           {layout.links.map((l) => {
-            const x1 = l.from.x + NODE_W;
-            const y1 = l.from.y + NODE_H / 2;
-            const x2 = l.to.x;
-            const y2 = l.to.y + NODE_H / 2;
+            const a = ePos(l.from);
+            const b = ePos(l.to);
+            const x1 = a.x + NODE_W;
+            const y1 = a.y + NODE_H / 2;
+            const x2 = b.x;
+            const y2 = b.y + NODE_H / 2;
             const mid = (x1 + x2) / 2;
             const inChain = chain ? chain.has(l.from.node.id) && chain.has(l.to.node.id) : false;
             const live = l.to.node.status === "running";
@@ -395,6 +571,7 @@ export function AgentGraph({
           {/* Nos. */}
           {layout.placed.map((p) => {
             const n = p.node;
+            const pos = ePos(p);
             const kindColor = KIND_COLOR[n.kind] ?? "#8aa0b4";
             const statusColor = STATUS_COLOR[n.status] ?? "#6b7280";
             const Icon = KIND_ICON[n.kind] ?? Bot;
@@ -402,14 +579,20 @@ export function AgentGraph({
             const isSel = selected?.id === n.id;
             const running = n.status === "running";
             const isCollapsed = collapsed.has(n.id);
+            const hasNote = (notes.get(n.id) ?? "").trim().length > 0;
             return (
               <g
                 key={n.id}
-                transform={`translate(${p.x},${p.y})`}
+                transform={`translate(${pos.x},${pos.y})`}
                 opacity={dim ? 0.32 : 1}
                 className="cursor-pointer"
+                onPointerDown={(e) => onNodePointerDown(e, p)}
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (justDragged.current) {
+                    justDragged.current = false;
+                    return;
+                  }
                   setSelected((cur) => (cur?.id === n.id ? null : n));
                 }}
               >
@@ -439,6 +622,11 @@ export function AgentGraph({
                 />
                 {/* Faixa de tipo a esquerda. */}
                 <rect width={4} height={NODE_H} rx={2} fill={kindColor} />
+                {hasNote && (
+                  <circle cx={NODE_W - 12} cy={10} r={3.5} fill="#e7b84f">
+                    <title>anotado pelo operador</title>
+                  </circle>
+                )}
                 <foreignObject x={12} y={5} width={NODE_W - 20} height={NODE_H - 10}>
                   <div className="flex h-full w-full items-center gap-2">
                     <Icon className="h-4 w-4 shrink-0" style={{ color: kindColor }} />
@@ -458,6 +646,7 @@ export function AgentGraph({
                 {p.childCount > 0 && (
                   <g
                     transform={`translate(${NODE_W - 2},${NODE_H / 2})`}
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleCollapse(n.id);
@@ -480,14 +669,79 @@ export function AgentGraph({
         </g>
       </svg>
 
-      {/* Controles (zoom/fit). */}
-      <div className="absolute right-4 top-4 z-10 flex gap-1">
-        <button onClick={resetFit} title="Ajustar à tela" className="btn-quiet rounded-md p-1.5">
-          <Maximize2 className="h-3.5 w-3.5" />
+      {/* Controles (fit + expandir + nova tarefa). */}
+      <div className={`absolute top-4 z-10 flex gap-1 ${selected ? "left-4" : "right-4"}`}>
+        <button onClick={resetFit} title="Ajustar à tela (e soltar posições)" className="btn-quiet rounded-md p-1.5">
+          <Crosshair className="h-3.5 w-3.5" />
         </button>
+        {onOperatorOrder && (
+          <button
+            onClick={() => setShowNewTask((v) => !v)}
+            title="Nova tarefa (ordem ao master)"
+            className="btn-quiet rounded-md p-1.5"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {onToggleExpand && (
+          <button
+            onClick={onToggleExpand}
+            title={expanded ? "Recolher painel" : "Expandir painel"}
+            className="btn-quiet rounded-md p-1.5"
+          >
+            {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          </button>
+        )}
       </div>
 
-      {selected && <NodeDetail node={selected} onClose={() => setSelected(null)} />}
+      {/* Form de nova tarefa (ordem ao master). */}
+      {showNewTask && onOperatorOrder && (
+        <div className={`absolute top-14 z-20 w-64 rounded-lg border border-line-strong bg-surface/95 p-3 shadow-panel backdrop-blur ${selected ? "left-4" : "right-4"}`}>
+          <p className="label mb-2 text-gold/80">Nova tarefa → master</p>
+          <select
+            value={taskRole}
+            onChange={(e) => setTaskRole(e.target.value)}
+            className="field mb-2 w-full text-xs"
+          >
+            {TASK_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+          <textarea
+            value={taskObjective}
+            onChange={(e) => setTaskObjective(e.target.value)}
+            placeholder="objetivo da tarefa…"
+            className="field mb-2 h-16 w-full resize-none text-xs"
+          />
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setShowNewTask(false)} className="btn-quiet text-xs">
+              Cancelar
+            </button>
+            <button
+              onClick={submitNewTask}
+              disabled={!taskObjective.trim()}
+              className="btn-primary px-3 py-1 text-xs"
+            >
+              Enviar ao master
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selected && (
+        <NodeDetail
+          node={selected}
+          events={events}
+          note={notes.get(selected.id) ?? ""}
+          onChangeNote={(v) =>
+            setNotes((prev) => new Map(prev).set(selected.id, v))
+          }
+          onStop={onOperatorOrder ? () => stopNode(selected) : undefined}
+          onClose={() => setSelected(null)}
+        />
+      )}
     </div>
   );
 }

@@ -3,11 +3,13 @@ import { Link, useParams } from "react-router-dom";
 import { Check, ChevronDown, Copy } from "lucide-react";
 
 import { api, ApiError } from "../api";
+import { AgentChat } from "../components/AgentChat";
 import { AgentConsole } from "../components/AgentConsole";
 import { AgentGraph } from "../components/AgentGraph";
 import { ArtifactsPanel } from "../components/ArtifactsPanel";
 import { DiscoveriesPanel } from "../components/DiscoveriesPanel";
 import { Markdown } from "../components/Markdown";
+import { useTranscript } from "../hooks/useTranscript";
 import { CoverageMeter, formatDate, StatusPill } from "../components/ui";
 import {
   REPORT_FORMATS,
@@ -245,6 +247,10 @@ export function RunPage() {
   const [sysBusy, setSysBusy] = useState(false);
   const [sysUrl, setSysUrl] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
+  const [graphExpanded, setGraphExpanded] = useState(false);
+  // Transcript compartilhado pelo console e pela Sala dos agentes (um so polling).
+  const liveForTranscript = scan ? !TERMINAL.has(scan.status) : true;
+  const { events, stale } = useTranscript(id, liveForTranscript);
 
   // Polling resiliente (O-001): uma falha transitoria de UMA das 3 chamadas nao
   // pode derrubar o cockpit. allSettled aplica o que deu certo e preserva o ultimo
@@ -394,22 +400,45 @@ export function RunPage() {
         </p>
       )}
 
-      {/* COCKPIT: console (peca central) + descobertas lado a lado */}
-      <div className="mt-5 grid gap-5 xl:grid-cols-[1.7fr_1fr]">
+      {/* COCKPIT: console (comandos/execucao) + Sala dos agentes (conversa) lado a lado */}
+      <div className="mt-5 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <div className="rounded-lg ring-1 ring-gold/25">
           <AgentConsole
             scanId={scan.id}
             live={isLive}
+            events={events}
+            stale={stale}
             filterAgent={selectedAgent}
             onClearFilter={() => setSelectedAgent(null)}
           />
         </div>
-        <DiscoveriesPanel scanId={scan.id} live={isLive} />
+        <AgentChat events={events} live={isLive} />
       </div>
 
-      {/* Graph of Agents em 3D (abaixo do console) */}
-      <section className="relative mt-6 h-[40vh] min-h-[300px] overflow-hidden rounded-lg border border-line bg-surface-inset shadow-panel">
-        <AgentGraph data={graph} onSelectAgent={setSelectedAgent} />
+      {/* Graph of Agents (mapa mental) - expansivel */}
+      <section
+        className={`relative mt-6 ${
+          graphExpanded ? "h-[82vh]" : "h-[40vh]"
+        } min-h-[300px] overflow-hidden rounded-lg border border-line bg-surface-inset shadow-panel transition-[height] duration-200`}
+      >
+        <AgentGraph
+          data={graph}
+          events={events}
+          onSelectAgent={setSelectedAgent}
+          expanded={graphExpanded}
+          onToggleExpand={() => setGraphExpanded((v) => !v)}
+          onOperatorOrder={
+            isLive
+              ? (text) => {
+                  api
+                    .sendMessage(scan.id, text, "master")
+                    .catch((err) =>
+                      setError(err instanceof ApiError ? err.message : "falha ao enviar ordem"),
+                    );
+                }
+              : undefined
+          }
+        />
         <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2">
           <span className={`chip ${isLive ? "border-cyan/40 text-cyan" : "text-ink-muted"}`}>
             <span className={`h-1.5 w-1.5 rounded-full bg-current ${isLive ? "animate-pulse-soft" : ""}`} />
@@ -427,6 +456,11 @@ export function RunPage() {
 
       <div className="mt-6">
         <ArtifactsPanel scanId={scan.id} live={isLive} />
+      </div>
+
+      {/* Descobertas (assets + notas) junto do bloco de resultados/findings. */}
+      <div className="mt-6">
+        <DiscoveriesPanel scanId={scan.id} live={isLive} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_300px]">

@@ -165,6 +165,7 @@ export interface SkillValidateResult {
 export interface SysReptorConfigView {
   base_url: string;
   design_id: string;
+  finding_template_id: string;
   configured: boolean;
   token_set: boolean;
   updated_at: string | null;
@@ -174,6 +175,24 @@ export interface SysReptorConfigInput {
   base_url: string;
   token: string | null;
   design_id: string;
+  finding_template_id?: string;
+}
+
+export interface SysReptorDesign {
+  id: string;
+  name: string;
+  scope: string;
+}
+
+export interface SysReptorTemplate {
+  id: string;
+  name: string;
+  tags: string;
+}
+
+export interface SysReptorOptions {
+  designs: SysReptorDesign[];
+  templates: SysReptorTemplate[];
 }
 
 export interface TranscriptEvent {

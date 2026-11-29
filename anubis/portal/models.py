@@ -93,6 +93,7 @@ class SysReptorConfig(BaseModel):
     base_url: str = ""
     token: str = ""
     design_id: str = ""
+    finding_template_id: str = ""
     configured: bool = False
     updated_at: datetime | None = None
 

@@ -42,6 +42,14 @@ ROLE_DESCRIPTIONS: dict[Role, str] = {
         "Planeja e executa a varredura sozinho nesta fase: raciocina, roda comandos "
         "no sandbox, anota fatos e encerra provando os findings encontrados."
     ),
+    Role.PLANNER: (
+        "Gerente de estrategia (red team/pentest/bug bounty): monta o plano de "
+        "tarefas mais eficaz para o master despachar. Nao toca o alvo."
+    ),
+    Role.RESEARCHER: (
+        "Gerente de pesquisa (OSINT): levanta o que nao esta mapeado (tecnologias, "
+        "versoes, CVEs, pegada) na fonte mais confiavel e entrega ao planejador."
+    ),
     Role.RECON: "Enumera a superfície de ataque (hosts, serviços, endpoints, params).",
     Role.EXPLOIT: "Valida e explora vulnerabilidades com PoC e evidência.",
     Role.POST_EXPLOIT: "Pós-exploração dentro do escopo autorizado.",
@@ -165,7 +173,10 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             },
             "role": {
                 "type": "string",
-                "description": "Papel do agente a criar: recon | exploit | post_exploit.",
+                "description": (
+                    "Papel do agente a criar: planner | researcher (gerentes que te "
+                    "aconselham) | recon | exploit | post_exploit | reporter | retester."
+                ),
             },
             "task": {"type": "string", "description": "Tarefa a atribuir ao agente."},
             "skills": {

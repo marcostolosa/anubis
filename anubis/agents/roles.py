@@ -6,12 +6,20 @@ from enum import StrEnum
 
 
 class Role(StrEnum):
-    ORCHESTRATOR = "orchestrator"  # planner: decompõe goal em tarefas
+    ORCHESTRATOR = "orchestrator"  # master: autoridade, decide e despacha
+    PLANNER = "planner"            # gerente: estrategia, monta o plano de tarefas
+    RESEARCHER = "researcher"      # gerente: OSINT, pesquisa o que nao esta mapeado
     RECON = "recon"                # enumeração de superfície
     EXPLOIT = "exploit"            # valida e explora com PoC
     POST_EXPLOIT = "post_exploit"  # pós-exploração dentro do escopo
     REPORTER = "reporter"          # consolida findings (integra SysReptor)
     RETESTER = "retester"          # revalida: reproducible / fixed / cannot-confirm
+
+
+#: Gerentes de coordenacao (abaixo do master): aconselham, nao tocam o alvo e nao
+#: executam a kill chain. O master (ORCHESTRATOR) mantem a autoridade: o Planejador
+#: propoe o plano e o Pesquisador traz inteligencia; quem despacha e sempre o master.
+COORDINATION_ROLES: frozenset[Role] = frozenset({Role.PLANNER, Role.RESEARCHER})
 
 
 #: Tools liberadas por papel (nomes conforme anubis.tools.builtin).
@@ -33,6 +41,8 @@ PHASES: tuple[str, ...] = ("recon", "exploit", "post-exploit", "triagem")
 #: Indice da fase de cada papel em ``PHASES`` (o run avanca ate a fase mais alta ativa).
 ROLE_PHASE: dict[Role, int] = {
     Role.ORCHESTRATOR: 0,
+    Role.PLANNER: 0,
+    Role.RESEARCHER: 0,
     Role.RECON: 0,
     Role.EXPLOIT: 1,
     Role.POST_EXPLOIT: 2,
@@ -50,6 +60,15 @@ ROLE_TOOLS: dict[Role, tuple[str, ...]] = {
     Role.ORCHESTRATOR: (
         "thinking", "notes", "load_skill", "agents_graph", "graph_tools",
         "ask_operator", "finish",
+    ),
+    # Planejador: so raciocina e planeja (nao toca o alvo). Le o grafo (graph_tools
+    # view) e entrega o plano ao master no agent_finish; quem despacha e o master.
+    Role.PLANNER: ("thinking", "notes", "load_skill", "graph_tools", "agent_finish"),
+    # Pesquisador: OSINT/levantamento. Usa o shell pra pesquisa passiva, registra a
+    # inteligencia no grafo e entrega o brief ao planejador/master no agent_finish.
+    Role.RESEARCHER: (
+        "thinking", "notes", "load_skill", "shell", "read_output", "graph_tools",
+        "agent_finish",
     ),
     Role.RECON: _WORKER_TOOLS,
     Role.EXPLOIT: _WORKER_TOOLS,

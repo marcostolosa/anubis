@@ -1,14 +1,28 @@
 """Cliente de envio ao SysReptor (instancia ao vivo).
 
 Diferente de ``anubis.report.sysreptor`` (que so exporta o JSON), este cliente
-cria um projeto a partir de um design/template e sobe os findings via API REST.
-Usado pelo portal: "Enviar ao SysReptor". A URL/token/design ficam na config do
-portal (nunca versionados).
+cria um projeto a partir de um design e sobe os findings via API REST. Usado
+pelo portal: "Enviar ao SysReptor". A URL/token/design/template ficam na config
+do portal (nunca versionados).
+
+Endpoints da API REST do SysReptor usados (todos com barra final, auth por
+``Authorization: Bearer <token>``):
+
+- ``GET /api/v1/pentestusers/self/``   valida a conexao/token.
+- ``GET /api/v1/projecttypes/``        lista os designs (a API chama de "project
+  types"; sao a mesma coisa que "project designs").
+- ``GET /api/v1/findingtemplates/``    lista os templates de finding.
+- ``POST /api/v1/pentestprojects/``    cria o projeto a partir do design.
+- ``POST .../findings/`` (ou ``.../findings/fromtemplate/`` quando ha template).
+
+As listagens sao paginadas (DRF: ``{"results": [...], "next": <url|null>}``);
+``_collect`` segue o ``next`` ate o fim.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 import httpx
 
@@ -42,26 +56,79 @@ def _finding_data(finding: Finding) -> dict[str, object]:
     return data
 
 
+def _template_title(item: dict[str, Any]) -> str:
+    """Titulo legivel de um finding template (traducao principal -> data.title).
+
+    Prefere a traducao com ``is_main: true``; cai para a primeira. Sem titulo,
+    devolve um rotulo com o id curto para o operador ainda conseguir escolher.
+    """
+    translations = item.get("translations")
+    if isinstance(translations, list) and translations:
+        main = next(
+            (t for t in translations if isinstance(t, dict) and t.get("is_main")), None
+        )
+        chosen = main if main is not None else translations[0]
+        if isinstance(chosen, dict):
+            data = chosen.get("data")
+            if isinstance(data, dict) and data.get("title"):
+                return str(data["title"])
+    return f"template {str(item.get('id', ''))[:8]}"
+
+
+def _join_tags(tags: object) -> str:
+    if isinstance(tags, list):
+        return ", ".join(str(t) for t in tags if t)
+    return ""
+
+
 class SysReptorClient:
     """Cria projeto a partir de um design e sobe os findings."""
 
-    def __init__(self, base_url: str, token: str, design_id: str) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        token: str,
+        design_id: str,
+        finding_template_id: str = "",
+    ) -> None:
         self.base = base_url.rstrip("/")
         self.design_id = design_id
+        self.finding_template_id = finding_template_id
         self._headers = {"Authorization": f"Bearer {token}"}
 
     def _request(self, method: str, path: str, body: object | None = None) -> dict[str, object]:
+        # ``path`` pode ser uma rota (vira base + path) ou uma URL absoluta (o
+        # ``next`` da paginacao DRF ja vem completo).
+        url = path if path.startswith("http") else f"{self.base}{path}"
         try:
             with httpx.Client(timeout=30.0) as client:
-                resp = client.request(
-                    method, f"{self.base}{path}", headers=self._headers, json=body
-                )
+                resp = client.request(method, url, headers=self._headers, json=body)
         except httpx.HTTPError as exc:
             raise SysReptorError(f"falha de rede ao falar com o SysReptor: {exc}") from exc
         if resp.status_code >= 400:
             raise SysReptorError(f"SysReptor respondeu {resp.status_code}: {resp.text[:300]}")
-        result: dict[str, object] = resp.json()
-        return result
+        result = resp.json()
+        if isinstance(result, dict):
+            return result
+        # Endpoint sem paginacao devolve lista crua: embrulha como ``results``.
+        if isinstance(result, list):
+            return {"results": result}
+        return {"value": result}
+
+    def _collect(self, path: str, *, max_pages: int = 30) -> list[dict[str, Any]]:
+        """Junta todos os itens de um endpoint de lista, seguindo a paginacao."""
+        items: list[dict[str, Any]] = []
+        url: str | None = path
+        pages = 0
+        while url and pages < max_pages:
+            data = self._request("GET", url)
+            results = data.get("results")
+            if isinstance(results, list):
+                items.extend(x for x in results if isinstance(x, dict))
+            nxt = data.get("next")
+            url = nxt if isinstance(nxt, str) and nxt else None
+            pages += 1
+        return items
 
     def test(self) -> str:
         """Valida a conexao/token; devolve o usuario autenticado."""
@@ -69,20 +136,35 @@ class SysReptorClient:
         return str(me.get("username") or "?")
 
     def list_designs(self) -> list[dict[str, str]]:
-        """Lista os designs/templates do SysReptor ({id, name, scope})."""
-        data = self._request("GET", "/api/v1/projecttypes/?ordering=name")
-        results = data.get("results")
-        items = results if isinstance(results, list) else []
+        """Lista os designs do SysReptor (project types): ``{id, name, scope}``."""
         out: list[dict[str, str]] = []
-        for item in items:
-            if isinstance(item, dict) and item.get("id"):
-                out.append(
-                    {
-                        "id": str(item["id"]),
-                        "name": str(item.get("name", "")),
-                        "scope": str(item.get("scope", "")),
-                    }
-                )
+        for item in self._collect("/api/v1/projecttypes/"):
+            if not item.get("id"):
+                continue
+            out.append(
+                {
+                    "id": str(item["id"]),
+                    "name": str(item.get("name") or f"design {str(item['id'])[:8]}"),
+                    "scope": str(item.get("scope", "")),
+                }
+            )
+        out.sort(key=lambda d: d["name"].lower())
+        return out
+
+    def list_templates(self) -> list[dict[str, str]]:
+        """Lista os finding templates do SysReptor: ``{id, name, tags}``."""
+        out: list[dict[str, str]] = []
+        for item in self._collect("/api/v1/findingtemplates/"):
+            if not item.get("id"):
+                continue
+            out.append(
+                {
+                    "id": str(item["id"]),
+                    "name": _template_title(item),
+                    "tags": _join_tags(item.get("tags")),
+                }
+            )
+        out.sort(key=lambda t: t["name"].lower())
         return out
 
     def push(self, name: str, findings: Iterable[Finding]) -> str:
@@ -96,9 +178,36 @@ class SysReptorClient:
         if not project_id:
             raise SysReptorError("SysReptor nao retornou o id do projeto criado")
         for finding in findings:
-            self._request(
-                "POST",
-                f"/api/v1/pentestprojects/{project_id}/findings/",
-                {"data": _finding_data(finding)},
-            )
+            self._create_finding(str(project_id), finding)
         return f"{self.base}/projects/{project_id}/"
+
+    def _create_finding(self, project_id: str, finding: Finding) -> None:
+        """Cria um finding no projeto.
+
+        Com ``finding_template_id`` configurado, instancia a partir do template
+        (``fromtemplate``) e sobrescreve com os dados do ANUBIS; se o SysReptor
+        recusar essa rota, cai para o create direto (nunca perde o finding).
+        """
+        data = _finding_data(finding)
+        if self.finding_template_id:
+            try:
+                created = self._request(
+                    "POST",
+                    f"/api/v1/pentestprojects/{project_id}/findings/fromtemplate/",
+                    {"template": self.finding_template_id, "template_language": None},
+                )
+                fid = created.get("id")
+                if fid:
+                    self._request(
+                        "PATCH",
+                        f"/api/v1/pentestprojects/{project_id}/findings/{fid}/",
+                        {"data": data},
+                    )
+                    return
+            except SysReptorError:
+                pass  # template indisponivel/idioma: cai para o create direto
+        self._request(
+            "POST",
+            f"/api/v1/pentestprojects/{project_id}/findings/",
+            {"data": data},
+        )

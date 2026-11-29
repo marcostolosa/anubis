@@ -133,11 +133,13 @@ class SysReptorConfigIn(BaseModel):
     base_url: str = Field("", max_length=500)
     token: str | None = Field(None, max_length=4096)
     design_id: str = Field("", max_length=100)
+    finding_template_id: str = Field("", max_length=100)
 
 
 class SysReptorConfigOut(BaseModel):
     base_url: str
     design_id: str
+    finding_template_id: str = ""
     configured: bool
     token_set: bool
     updated_at: datetime | None
@@ -168,8 +170,17 @@ class SysReptorDesign(BaseModel):
     scope: str = ""
 
 
-class SysReptorDesignsOut(BaseModel):
+class SysReptorTemplate(BaseModel):
+    id: str
+    name: str
+    tags: str = ""
+
+
+class SysReptorOptionsOut(BaseModel):
+    """Opcoes do SysReptor para o operador escolher: designs + finding templates."""
+
     designs: list[SysReptorDesign]
+    templates: list[SysReptorTemplate]
 
 
 class TranscriptOut(BaseModel):

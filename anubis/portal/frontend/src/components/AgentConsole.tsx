@@ -398,53 +398,23 @@ function buildTree(events: TranscriptEvent[]): { name: string; events: Transcrip
 export function AgentConsole({
   scanId,
   live,
+  events,
+  stale = false,
   filterAgent = null,
   onClearFilter,
 }: {
   scanId: string;
   live: boolean;
+  events: TranscriptEvent[];
+  stale?: boolean;
   filterAgent?: string | null;
   onClearFilter?: () => void;
 }) {
-  const [events, setEvents] = useState<TranscriptEvent[]>([]);
   const [draft, setDraft] = useState("");
   const [target, setTarget] = useState("master");
   const [notice, setNotice] = useState<string | null>(null);
-  const [stale, setStale] = useState(false);
-  const cursorRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
-
-  // O-008: falha ao puxar o transcript vira indicador (nao silencio), nao perde o
-  // ja carregado e reagenda com backoff.
-  useEffect(() => {
-    let active = true;
-    let timer = 0;
-    let delay = 1200;
-    async function tick() {
-      try {
-        const { events: fresh, cursor } = await api.getTranscript(scanId, cursorRef.current);
-        if (!active) return;
-        if (fresh.length) {
-          cursorRef.current = cursor;
-          setEvents((prev) => [...prev, ...fresh]);
-        }
-        setStale(false);
-        delay = 1200;
-      } catch {
-        if (active) {
-          setStale(true);
-          delay = Math.min(delay * 2, 15000);
-        }
-      }
-      if (active && live) timer = window.setTimeout(tick, delay);
-    }
-    void tick();
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [scanId, live]);
 
   useEffect(() => {
     const el = scrollRef.current;
