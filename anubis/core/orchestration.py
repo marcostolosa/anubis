@@ -770,6 +770,8 @@ class AgentRuntime:
             budget=self.root_ctx.budget,
             scope=self.root_ctx.scope,
             target_gate=self.root_ctx.target_gate,
+            # Egress de OSINT so para o gerente researcher (unico que pesquisa a web).
+            allow_web_research=(spawned.role is Role.RESEARCHER),
             # Canal com o operador: deixa o worker PAUSAR num comando de alto impacto
             # (HITL/CONFIRM) e aguardar aprovacao, em vez de rodar ou falhar fechado.
             events=self.events.bind(spawned.name),

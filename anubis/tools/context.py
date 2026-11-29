@@ -58,6 +58,10 @@ class ToolContext:
     scope: Scope | None = None
     #: Liga o target gate por comando (default ligado; desligável para lab).
     target_gate: bool = True
+    #: Egress de pesquisa (OSINT): liberado SO para o gerente ``researcher`` - ele e o
+    #: unico que pesquisa a web publica (protegido pelo boundary anti prompt-injection).
+    #: Os demais agentes ficam restritos ao alvo in-scope + infra das ferramentas.
+    allow_web_research: bool = False
     #: Skills usadas nesta tarefa (injetadas no spawn + carregadas via load_skill),
     #: para a contabilidade de cobertura no finish.
     skills_used: set[str] = field(default_factory=set)

@@ -121,7 +121,9 @@ def shell(command: str, timeout: int = 120) -> str:
                     return ips
             return resolve_host_ips(host)
 
-        gate = check_command(command, ctx.scope, resolver=_resolver)
+        gate = check_command(
+            command, ctx.scope, resolver=_resolver, allow_web=ctx.allow_web_research
+        )
         if gate.auto_scoped:
             scope_note = (
                 "[scope] autorizado(s) em tempo real (resolve(m) para o IP do alvo): "

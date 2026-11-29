@@ -68,6 +68,19 @@ INFRA_ALLOWLIST: frozenset[str] = frozenset(
         "projectdiscovery.io",
         "docs.projectdiscovery.io",
         "api.github.com",
+        # Infra de dados das FERRAMENTAS (consultas para FUNCIONAR, nao e atacar alvo
+        # nem OSINT): ProjectDiscovery Cloud (cvemap/nuclei/subfinder), bases de CVE e
+        # servidor de templates do nuclei. Liberado para todos os agentes.
+        "api.pdcp.io",
+        "cloud.projectdiscovery.io",
+        "templates.nuclei.sh",
+        "nvd.nist.gov",
+        "services.nvd.nist.gov",
+        "cve.org",
+        "www.cve.org",
+        "cveawg.mitre.org",
+        "cve.mitre.org",
+        "cve.circl.lu",
     }
 )
 
@@ -255,11 +268,29 @@ def _is_infra(host: str) -> bool:
     return False
 
 
+def _is_public_web(host: str, resolved: list[str]) -> bool:
+    """Destino PUBLICO, para o egress de OSINT do researcher.
+
+    IP privado/metadata/loopback/reservado e hostname que resolve para eles NAO
+    entram (anti-SSRF), mesmo com o egress de pesquisa liberado: o researcher
+    pesquisa a web publica, nao pivota para a rede interna.
+    """
+    cip = canonical_ip(host)
+    if cip is not None:
+        return not _is_blocked_ip(cip)
+    if resolved:
+        return all(not _is_blocked_ip(ip) for ip in resolved)
+    # Hostname publico que o portal nao resolve (ex.: sem DNS no host): OSINT ok; se
+    # resolver para um IP bloqueado no sandbox, o anti-rebinding abaixo ainda barra.
+    return _is_hostname(host)
+
+
 def check_command(
     command: str,
     scope: Scope | None,
     allow_infra: bool = True,
     resolver: Callable[[str], list[str]] | None = None,
+    allow_web: bool = False,
 ) -> GateVerdict:
     """Decide se ``command`` pode tocar a rede a partir do escopo.
 
@@ -297,6 +328,8 @@ def check_command(
             if any(scope.allows(ip) for ip in resolved):
                 if scope.authorize_alias(host):
                     auto_scoped.append(host)
+            elif allow_web and _is_public_web(host, resolved):
+                pass  # OSINT do researcher: destino PUBLICO liberado (anti-SSRF abaixo)
             else:
                 offenders.append(host)
                 continue
