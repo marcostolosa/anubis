@@ -72,6 +72,18 @@ Depois, no navegador em http://localhost:8000:
 
 Resetar do zero: `docker compose down -v` (apaga os volumes) e suba de novo.
 
+### Plataformas (Windows, macOS, Linux)
+
+Roda igual nos três: tudo é container Linux (portal + sandbox), então só o host muda.
+
+- **Windows:** Docker Desktop com backend **WSL2** (padrão). É o cenário mais comum.
+- **macOS:** Docker Desktop. No Apple Silicon (M1/M2/M3) a imagem do sandbox é
+  `linux/amd64` e roda **emulada** (funciona, só mais lenta).
+- **Linux:** Docker Engine nativo.
+
+Nada de caminhos ou scripts específicos de SO no runtime; os fins de linha dos scripts
+são fixados em LF (`.gitattributes`) para não quebrar os containers num checkout Windows.
+
 ### Pela CLI
 
 ```bash

@@ -20,8 +20,17 @@ WORKDIR /app
 # docker CLI estatico: o portal usa o SDK (via socket) para subir o sandbox e o
 # CLI `docker` (subprocess) para dar start no projeto do SysReptor.
 ARG DOCKER_CLI_VERSION=27.3.1
+# TARGETARCH e setado pelo buildkit (host arch no `docker compose build`). Baixa o
+# Docker CLI estatico da arquitetura certa: sem isso, um build ARM (ex.: Mac Apple
+# Silicon) ganhava um binario x86_64 e o `docker` subprocess (auto-start do SysReptor)
+# quebrava com "exec format error".
+ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git \
-    && curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz" -o /tmp/d.tgz \
+    && case "${TARGETARCH:-amd64}" in \
+         arm64) DARCH=aarch64 ;; \
+         *) DARCH=x86_64 ;; \
+       esac \
+    && curl -fsSL "https://download.docker.com/linux/static/stable/${DARCH}/docker-${DOCKER_CLI_VERSION}.tgz" -o /tmp/d.tgz \
     && tar -xzf /tmp/d.tgz -C /tmp \
     && install -m 0755 /tmp/docker/docker /usr/local/bin/docker \
     && rm -rf /tmp/d.tgz /tmp/docker \

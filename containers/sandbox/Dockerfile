@@ -350,6 +350,12 @@ COPY update-intel.sh /usr/local/bin/anubis-update-intel
 RUN sed -i 's/\r$//' /usr/local/bin/anubis-update-intel \
     && chmod +x /usr/local/bin/anubis-update-intel
 
+# httpx: o pip (``httpx[http2]`` na toolchain Python) registra um /usr/local/bin/httpx
+# (cliente Python da lib httpx) que SOBRESCREVE o httpx Go do ProjectDiscovery copiado
+# la em cima. Re-afirma o binario Go por ULTIMO, para o ``httpx`` do PATH ser o scanner
+# (a lib Python continua em site-packages para quem faz ``import httpx``).
+COPY --from=gobuild /out/httpx /usr/local/bin/httpx
+
 WORKDIR /work
 ENTRYPOINT ["/usr/local/bin/anubis-update-intel"]
 CMD ["/bin/bash"]

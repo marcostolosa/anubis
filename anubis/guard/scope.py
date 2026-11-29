@@ -9,8 +9,10 @@ from __future__ import annotations
 import fnmatch
 import ipaddress
 import re
+import socket
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -60,6 +62,45 @@ def _matches(target: str, pattern: str) -> bool:
         apex = pattern[2:]
         if apex and (host == apex or target == apex):
             return True
+    return False
+
+
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+@lru_cache(maxsize=1024)
+def _resolve_ips(host: str) -> tuple[str, ...]:
+    """IPs para os quais ``host`` resolve via DNS (vazio se nao resolver)."""
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except (OSError, UnicodeError):
+        return ()
+    return tuple({str(info[4][0]) for info in infos})
+
+
+def _ip_in_patterns(ip: str, patterns: list[str]) -> bool:
+    """``True`` se ``ip`` cai num padrao de IP/CIDR da lista (ignora globs/hosts)."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    for pattern in patterns:
+        pattern = pattern.strip()
+        if not pattern:
+            continue
+        try:
+            if "/" in pattern:
+                if addr in ipaddress.ip_network(pattern, strict=False):
+                    return True
+            elif addr == ipaddress.ip_address(pattern):
+                return True
+        except ValueError:
+            continue  # pattern e host/glob, nao IP: ignora aqui
     return False
 
 
@@ -140,7 +181,17 @@ class Scope:
         """
         if self.denies(target):
             return False
-        return any(_matches(target, p) for p in self.in_scope)
+        if any(_matches(target, p) for p in self.in_scope):
+            return True
+        # Um hostname que RESOLVE (DNS) para um IP in-scope entra no escopo: mesma
+        # maquina, outro nome (ex.: alvo 10.129.247.123 + vhost que resolve para esse
+        # IP -> autorizado). So vale para hostname (nao IP) e se ha IPs/CIDRs no escopo;
+        # out_of_scope ja foi checado acima e tem precedencia.
+        host = _target_host(target)
+        has_ip_scope = any(("/" in p) or _is_ip(p.strip()) for p in self.in_scope)
+        if host and not _is_ip(host) and has_ip_scope:
+            return any(_ip_in_patterns(ip, self.in_scope) for ip in _resolve_ips(host))
+        return False
 
 
 def _structured_window_status(
