@@ -174,6 +174,15 @@ def execute_scan(request: ScanRequest, settings: Settings | None = None) -> Scan
         proxy_thread = threading.Thread(target=_pump_proxy, name="anubis-proxy-pump", daemon=True)
         proxy_thread.start()
 
+    # Scope auto-discovery: se o alvo e um IP, descobre os hostnames associados a ele
+    # (reverse DNS + SubjectAltName/CN do certificado TLS, sondado no sandbox) e os
+    # adiciona ao escopo em tempo real - sem passo manual. Roda em background para
+    # nao atrasar o inicio do scan.
+    if scope is not None and settings.target_gate:
+        from anubis.guard.scope_discovery import expand_scope_async
+
+        expand_scope_async(sandbox, scope, request.target, events)
+
     use_multi = settings.multi_agent or request.scan_mode == "deep"
     store: GraphStore | None = None
     ctx = ToolContext(
