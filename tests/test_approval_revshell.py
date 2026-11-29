@@ -9,9 +9,13 @@ from __future__ import annotations
 
 from anubis.guard.approval import Decision, check, default_policy
 
+# O gate de CONFIRM so vale no modo estrito (default e permissivo); aqui testamos a
+# PRECISAO da regra /dev/tcp no modo estrito.
+_STRICT = default_policy(strict=True)
+
 
 def _confirms(cmd: str) -> bool:
-    return check(cmd, default_policy()).decision is Decision.CONFIRM
+    return check(cmd, _STRICT).decision is Decision.CONFIRM
 
 
 def test_port_check_dev_tcp_nao_pede_aprovacao() -> None:

@@ -249,39 +249,63 @@ export function RunPage() {
   const [sysUrl, setSysUrl] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const [graphExpanded, setGraphExpanded] = useState(false);
-  const [respondedHitl, setRespondedHitl] = useState<Set<string>>(new Set());
+  // Aprovacoes HITL ja respondidas: persistidas por scan no localStorage para que
+  // recarregar a pagina (ou sair e voltar) NAO ressuscite um banner ja tratado.
+  const hitlStoreKey = `anubis:hitl:${id}`;
+  const [respondedHitl, setRespondedHitl] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(`anubis:hitl:${id}`);
+      return new Set<string>(raw ? JSON.parse(raw) : []);
+    } catch {
+      return new Set<string>();
+    }
+  });
   // Transcript compartilhado pelo console e pela Sala dos agentes (um so polling).
   const liveForTranscript = scan ? !TERMINAL.has(scan.status) : true;
   const { events, stale } = useTranscript(id, liveForTranscript);
 
-  // Aprovacao HITL: acha o ultimo pedido de aprovacao ainda pendente (nao respondido
-  // e sem o agente ter seguido depois). Vira um banner com botoes SIM/NAO.
-  const pendingHitl = useMemo<TranscriptEvent | null>(() => {
-    let last = -1;
-    for (let i = events.length - 1; i >= 0; i--) {
+  // Aprovacao HITL: TODOS os pedidos pendentes, UM POR AGENTE. Para cada agente,
+  // pega o ultimo hitl_interrupt que (a) nao foi respondido e (b) o agente ainda
+  // nao seguiu depois (sem tool_call/message/finish posterior). Varios agentes
+  // podem pausar ao mesmo tempo - cada um ganha seu proprio banner SIM/NAO.
+  const pendingHitls = useMemo<TranscriptEvent[]>(() => {
+    const lastByAgent = new Map<string, number>();
+    for (let i = 0; i < events.length; i++) {
       if (events[i].kind === "hitl_interrupt") {
-        last = i;
-        break;
+        lastByAgent.set(events[i].agent || "master", i);
       }
     }
-    if (last < 0) return null;
-    const ev = events[last];
-    if (respondedHitl.has(ev.ts)) return null;
-    for (let j = last + 1; j < events.length; j++) {
-      const e = events[j];
-      if (e.agent === ev.agent && (e.kind === "tool_call" || e.kind === "message" || e.kind === "finish")) {
-        return null; // o agente ja seguiu (aprovado por outro meio): esconde o banner
+    const out: TranscriptEvent[] = [];
+    for (const [agent, idx] of lastByAgent) {
+      const ev = events[idx];
+      if (respondedHitl.has(ev.ts)) continue;
+      let followed = false;
+      for (let j = idx + 1; j < events.length; j++) {
+        const e = events[j];
+        if (e.agent === agent && (e.kind === "tool_call" || e.kind === "message" || e.kind === "finish")) {
+          followed = true; // o agente ja seguiu (aprovado por outro meio): esconde
+          break;
+        }
       }
+      if (!followed) out.push(ev);
     }
-    return ev;
+    return out.sort((a, b) => a.ts.localeCompare(b.ts));
   }, [events, respondedHitl]);
 
   const respondHitl = useCallback(
     (ev: TranscriptEvent, approve: boolean) => {
-      setRespondedHitl((prev) => new Set(prev).add(ev.ts));
+      setRespondedHitl((prev) => {
+        const next = new Set(prev).add(ev.ts);
+        try {
+          localStorage.setItem(hitlStoreKey, JSON.stringify([...next]));
+        } catch {
+          /* localStorage indisponivel: estado so em memoria */
+        }
+        return next;
+      });
       api.sendMessage(id, approve ? "aprovar" : "rejeitar", ev.agent || "master").catch(() => {});
     },
-    [id],
+    [id, hitlStoreKey],
   );
 
   // Polling resiliente (O-001): uma falha transitoria de UMA das 3 chamadas nao
@@ -432,38 +456,45 @@ export function RunPage() {
         </p>
       )}
 
-      {/* Aprovacao HITL: botoes SIM/NAO (nunca mais "digite aprovar"). */}
-      {pendingHitl && (
-        <div className="mt-4 rounded-lg border-2 border-gold/60 bg-gold/10 px-4 py-3 shadow-panel">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="label flex items-center gap-1.5 text-gold">
-                <ShieldAlert className="h-4 w-4" /> Aprovação necessária · {pendingHitl.agent}
-              </p>
-              <p className="mt-1 text-sm text-ink">{pendingHitl.risk ?? "ação de alto impacto"}</p>
-              {pendingHitl.command && (
-                <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-base/70 p-2 font-mono text-[11px] text-ink-muted">
-                  {pendingHitl.command}
-                </pre>
-              )}
+      {/* Aprovacao HITL: um banner SIM/NAO por agente pendente (nunca mais "digite aprovar"). */}
+      {pendingHitls.length > 0 && (
+        <div className="mt-4 space-y-2">
+          {pendingHitls.map((h) => (
+            <div
+              key={h.ts}
+              className="rounded-lg border-2 border-gold/60 bg-gold/10 px-4 py-3 shadow-panel"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="label flex items-center gap-1.5 text-gold">
+                    <ShieldAlert className="h-4 w-4" /> Aprovação necessária · {h.agent}
+                  </p>
+                  <p className="mt-1 text-sm text-ink">{h.risk ?? "ação de alto impacto"}</p>
+                  {h.command && (
+                    <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-base/70 p-2 font-mono text-[11px] text-ink-muted">
+                      {h.command}
+                    </pre>
+                  )}
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => respondHitl(h, true)}
+                    className="flex items-center gap-1.5 rounded-md bg-ok px-5 py-2 text-sm font-bold text-black transition hover:brightness-110"
+                  >
+                    <ThumbsUp className="h-4 w-4" /> SIM
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => respondHitl(h, false)}
+                    className="flex items-center gap-1.5 rounded-md bg-sev-high px-5 py-2 text-sm font-bold text-black transition hover:brightness-110"
+                  >
+                    <ThumbsDown className="h-4 w-4" /> NÃO
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="flex shrink-0 gap-2">
-              <button
-                type="button"
-                onClick={() => respondHitl(pendingHitl, true)}
-                className="flex items-center gap-1.5 rounded-md bg-ok px-5 py-2 text-sm font-bold text-black transition hover:brightness-110"
-              >
-                <ThumbsUp className="h-4 w-4" /> SIM
-              </button>
-              <button
-                type="button"
-                onClick={() => respondHitl(pendingHitl, false)}
-                className="flex items-center gap-1.5 rounded-md bg-sev-high px-5 py-2 text-sm font-bold text-black transition hover:brightness-110"
-              >
-                <ThumbsDown className="h-4 w-4" /> NÃO
-              </button>
-            </div>
-          </div>
+          ))}
         </div>
       )}
 

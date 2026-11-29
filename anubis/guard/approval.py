@@ -14,6 +14,7 @@ resto. O host liga regras extras via config na fase de produto.
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 from dataclasses import dataclass, field
@@ -153,10 +154,28 @@ CONFIRM_RULES: tuple[Rule, ...] = (
 )
 
 
-def default_policy() -> Policy:
-    """Politica padrao: nega destruicao obvia, exige aprovacao para acao de alto
-    impacto (CONFIRM_RULES), permite o resto. DENY tem precedencia sobre CONFIRM."""
-    return Policy(rules=[*SYSTEM_DENY_RULES, *CONFIRM_RULES])
+def _strict_enabled() -> bool:
+    val = os.environ.get("ANUBIS_STRICT_APPROVAL", "").strip().lower()
+    return val in {"1", "true", "yes", "on"}
+
+
+def default_policy(strict: bool | None = None) -> Policy:
+    """Politica padrao.
+
+    SEMPRE nega destruicao obvia do host/sandbox (SYSTEM_DENY_RULES) - isso nunca sai.
+
+    O gate de APROVACAO humana (CONFIRM_RULES: reverse shell, brute-force, metasploit,
+    privesc ativo, exfil) so entra no modo ESTRITO - o default e PERMISSIVO: num
+    engajamento autorizado, essas acoes SAO o trabalho do pentester e pausar em cada
+    uma trava o scan. Ligue o modo estrito com ``ANUBIS_STRICT_APPROVAL=1`` quando
+    quiser apertar; ``strict`` sobrescreve o env (usado nos testes).
+    """
+    if strict is None:
+        strict = _strict_enabled()
+    rules = list(SYSTEM_DENY_RULES)
+    if strict:
+        rules += list(CONFIRM_RULES)
+    return Policy(rules=rules)
 
 
 _DEFAULT = default_policy()
