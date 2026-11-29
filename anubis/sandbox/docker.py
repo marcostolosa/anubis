@@ -392,6 +392,38 @@ class Sandbox:
         stderr = stderr_b.decode("utf-8", "replace") if stderr_b else ""
         return ExecResult(exit_code=int(box.get("code") or 0), stdout=stdout, stderr=stderr)
 
+    def resolve_host(self, host: str, timeout: int = 10) -> list[str]:
+        """Resolve ``host`` para IPs DENTRO do sandbox (``getent``), onde vhosts e a
+        DNS da VPN resolvem (ex.: um vhost do HTB que aponta para o IP do alvo). E a
+        resolucao que o comando REALMENTE vai usar - fonte certa para o escopo decidir.
+        ``[]`` em falha.
+        """
+        import ipaddress
+        import shlex
+
+        if self._container is None:
+            return []
+        try:
+            res = self.exec(
+                f"getent ahosts {shlex.quote(host)} 2>/dev/null | awk '{{print $1}}'",
+                timeout=timeout,
+            )
+        except SandboxError:
+            return []
+        out: list[str] = []
+        seen: set[str] = set()
+        for line in res.stdout.splitlines():
+            ip = line.strip()
+            if not ip or ip in seen:
+                continue
+            try:
+                ipaddress.ip_address(ip)
+            except ValueError:
+                continue
+            seen.add(ip)
+            out.append(ip)
+        return out
+
     def stop(self) -> None:
         """Para e descarta o container se ``ephemeral``; senão apenas para."""
         if self._container is None:

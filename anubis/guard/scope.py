@@ -114,6 +114,10 @@ class Scope:
     window: WindowSpec | None = None                     # janela autorizada
     timezone: str = "UTC"                                # IANA timezone da janela
     authorized_by: str | None = None                     # quem assinou a RoE
+    #: Aliases autorizados EM RUNTIME: hostnames que o target gate confirmou
+    #: resolverem (no sandbox) para um IP in-scope (ex.: vhost -> IP do alvo). Entram
+    #: no escopo na hora, sem passo manual; nao vem da RoE nem sao persistidos.
+    aliases: set[str] = field(default_factory=set)
 
     @classmethod
     def load(cls, path: Path) -> Scope:
@@ -172,6 +176,22 @@ class Scope:
         """``True`` se ``target`` casa explicitamente um padrão de ``out_of_scope``."""
         return any(_matches(target, p) for p in self.out_of_scope)
 
+    def authorize_alias(self, host: str) -> bool:
+        """Autoriza em runtime um hostname confirmado como alias de um IP in-scope.
+
+        Chamado pelo target gate quando um host resolve (no sandbox) para um IP/CIDR
+        in-scope: o vhost entra no escopo na hora, sem passo manual do operador. Nao
+        autoriza o que o ``out_of_scope`` nega. Devolve ``True`` se foi adicionado
+        agora (novo alias), ``False`` se ja estava autorizado ou e negado.
+        """
+        h = _target_host(host).strip().lower()
+        if not h or self.denies(h) or h in self.aliases:
+            return False
+        if any(_matches(h, p) for p in self.in_scope):
+            return False  # ja in-scope por padrao estatico: nao precisa de alias
+        self.aliases.add(h)
+        return True
+
     def allows(self, target: str) -> bool:
         """Casa ``target`` contra in_scope/out_of_scope (host, CIDR, glob).
 
@@ -183,6 +203,9 @@ class Scope:
             return False
         if any(_matches(target, p) for p in self.in_scope):
             return True
+        host0 = _target_host(target).strip().lower()
+        if host0 and host0 in self.aliases:
+            return True  # vhost autorizado em runtime (resolveu para um IP in-scope)
         # Um hostname que RESOLVE (DNS) para um IP in-scope entra no escopo: mesma
         # maquina, outro nome (ex.: alvo 10.129.247.123 + vhost que resolve para esse
         # IP -> autorizado). So vale para hostname (nao IP) e se ha IPs/CIDRs no escopo;

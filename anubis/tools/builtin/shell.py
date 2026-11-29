@@ -109,9 +109,25 @@ def shell(command: str, timeout: int = 120) -> str:
     # (4) target gate: escopo do engajamento barra destino fora, comando a comando.
     # Sem isso o guard só valida a entrada do scan e um host fora de escopo
     # digitado no meio da execução passaria.
+    scope_note = ""
     if ctx.target_gate and ctx.scope is not None:
-        # resolver ligado: barra DNS rebinding (host in-scope -> IP bloqueado).
-        gate = check_command(command, ctx.scope, resolver=resolve_host_ips)
+        # Resolve PELO SANDBOX primeiro (onde o vhost/VPN resolve, ex.: HTB), com
+        # fallback para a DNS do host. Isso (a) autoriza em tempo real um vhost que
+        # resolve para o IP in-scope e (b) barra DNS rebinding (host -> IP bloqueado).
+        def _resolver(host: str) -> list[str]:
+            if ctx.sandbox is not None:
+                ips = ctx.sandbox.resolve_host(host)
+                if ips:
+                    return ips
+            return resolve_host_ips(host)
+
+        gate = check_command(command, ctx.scope, resolver=_resolver)
+        if gate.auto_scoped:
+            scope_note = (
+                "[scope] autorizado(s) em tempo real (resolve(m) para o IP do alvo): "
+                + ", ".join(gate.auto_scoped)
+                + "\n"
+            )
         if not gate.allowed:
             return f"[scope:deny] {gate.reason}"
 
@@ -120,4 +136,4 @@ def shell(command: str, timeout: int = 120) -> str:
 
     result = ctx.sandbox.exec(command, timeout=timeout)
     body = result.output or "(sem saída)"
-    return f"[exit={result.exit_code}]\n{body}"
+    return f"{scope_note}[exit={result.exit_code}]\n{body}"

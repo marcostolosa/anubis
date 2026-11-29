@@ -97,6 +97,9 @@ class GateVerdict:
     reason: str
     offenders: list[str] = field(default_factory=list)
     targets: list[str] = field(default_factory=list)
+    #: Hosts autorizados AGORA como alias (resolveram para um IP in-scope): o vhost
+    #: entrou no escopo em tempo real. O tool shell avisa o operador no console.
+    auto_scoped: list[str] = field(default_factory=list)
 
 
 def _normalize(token: str) -> str:
@@ -276,6 +279,7 @@ def check_command(
         return GateVerdict(allowed=True, reason="nenhum destino de rede no comando")
 
     offenders: list[str] = []
+    auto_scoped: list[str] = []
     for host in targets:
         # out_of_scope tem precedencia ABSOLUTA: nega mesmo um host de infra.
         if scope.denies(host):
@@ -283,15 +287,24 @@ def check_command(
             continue
         if allow_infra and _is_infra(host):
             continue
+        # Resolve uma vez (quando ha resolver e o host nao e IP cru): serve para o
+        # alias automatico E para o anti-rebinding.
+        resolved = resolver(host) if (resolver is not None and canonical_ip(host) is None) else []
         if not scope.allows(host):
-            offenders.append(host)
-            continue
+            # Alias automatico em tempo real: o host resolve (no sandbox, onde o vhost
+            # e reachable) para um IP in-scope -> autoriza o vhost na hora e memoriza.
+            # Mesma maquina, outro nome; nenhum passo manual do operador.
+            if any(scope.allows(ip) for ip in resolved):
+                if scope.authorize_alias(host):
+                    auto_scoped.append(host)
+            else:
+                offenders.append(host)
+                continue
         # Host in-scope por nome: guarda contra DNS rebinding para IP bloqueado.
-        if resolver is not None and canonical_ip(host) is None:
-            for ip in resolver(host):
-                if _is_blocked_ip(ip) and not scope.allows(ip):
-                    offenders.append(f"{host} -> {ip}")
-                    break
+        for ip in resolved:
+            if _is_blocked_ip(ip) and not scope.allows(ip):
+                offenders.append(f"{host} -> {ip}")
+                break
 
     if offenders:
         return GateVerdict(
@@ -303,5 +316,11 @@ def check_command(
             ),
             offenders=sorted(offenders),
             targets=targets,
+            auto_scoped=auto_scoped,
         )
-    return GateVerdict(allowed=True, reason="todos os destinos in-scope", targets=targets)
+    return GateVerdict(
+        allowed=True,
+        reason="todos os destinos in-scope",
+        targets=targets,
+        auto_scoped=auto_scoped,
+    )
