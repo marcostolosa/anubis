@@ -1,0 +1,85 @@
+# ANUBIS - stack do Portal do Consultor.
+#
+#   docker compose up -d            # sobe Postgres + Portal (UI em http://localhost:8000)
+#   docker compose build sandbox    # builda a imagem Kila do sandbox (uma vez; ~18GB)
+#
+# O Portal roda a API + o frontend buildado na mesma porta. Ele sobe containers de
+# sandbox efemeros no daemon do host (via o socket montado) e, se configurado, da
+# start no projeto do SysReptor. Portal e sandboxes compartilham a rede anubis-egress,
+# para o trafego do sandbox passar pelo proxy de evidencia do Portal.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: anubis
+      POSTGRES_PASSWORD: anubis
+      POSTGRES_DB: anubis
+    ports:
+      - "5432:5432"
+    volumes:
+      - anubis_db:/var/lib/postgresql/data
+    networks:
+      - anubis-egress
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anubis"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  portal:
+    build:
+      context: .
+      dockerfile: containers/portal/Dockerfile
+    image: anubis/portal:latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Ouve em todas as interfaces dentro do container.
+      ANUBIS_PORTAL_HOST: "0.0.0.0"
+      ANUBIS_PORTAL_PORT: "8000"
+      # Modo debug: log detalhado do motor (anubis.*) em `docker compose logs -f portal`.
+      ANUBIS_LOG_LEVEL: "DEBUG"
+      # Troque por um segredo forte (ou defina no .env).
+      ANUBIS_PORTAL_SECRET_KEY: "${ANUBIS_PORTAL_SECRET_KEY:-troque-este-segredo-no-env}"
+      ANUBIS_DATABASE_URL: "postgresql://anubis:anubis@db:5432/anubis"
+      # O sandbox alcanca o proxy de evidencia do Portal por este hostname na rede.
+      ANUBIS_PROXY_HOST: "portal"
+      ANUBIS_SANDBOX_NETWORK: "anubis-egress"
+      # Opcional: nome do projeto docker-compose do SysReptor para auto-start.
+      ANUBIS_PORTAL_SYSREPTOR_PROJECT: "${ANUBIS_PORTAL_SYSREPTOR_PROJECT:-}"
+      # Endpoint padrao do SysReptor (ja vem preenchido no portal; usuario so cola o token).
+      ANUBIS_PORTAL_SYSREPTOR_URL: "${ANUBIS_PORTAL_SYSREPTOR_URL:-http://host.docker.internal:8070}"
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      # Alcanca o SysReptor (e outros servicos do host) por host.docker.internal no Linux.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Socket do host: o Portal cria os containers de sandbox como irmaos no host.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - anubis_portal_data:/app/anubis_portal_data
+      - anubis_runs:/app/anubis_runs
+    networks:
+      - anubis-egress
+
+  # Imagem do sandbox (camada 4). Nao sobe no `up`; builde sob demanda:
+  #   docker compose build sandbox
+  sandbox:
+    # No 1o run o sandbox BAIXA esta imagem do GHCR (ver anubis.sandbox._ensure_image);
+    # build local so para quem quer customizar: `docker compose build sandbox`.
+    build:
+      context: ./containers/sandbox
+      dockerfile: Dockerfile
+    image: ghcr.io/marcostolosa/anubis-sandbox:latest
+    profiles: ["build-only"]
+
+volumes:
+  anubis_db:
+  anubis_portal_data:
+  anubis_runs:
+
+networks:
+  # Nome fixo: o SDK do sandbox usa literalmente "anubis-egress" (sem prefixo do projeto).
+  anubis-egress:
+    name: anubis-egress

@@ -1,0 +1,493 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Bot, Crosshair, Maximize2, ShieldAlert, Sparkles, X } from "lucide-react";
+
+import type { GraphNode, GraphView, NodeKind, NodeStatus } from "../types";
+
+/**
+ * Mapa mental do run: arvore pai -> filho (orchestrator -> agentes -> findings/
+ * alvos) montada a partir das arestas do dual-graph. Layout tidy-tree da esquerda
+ * para a direita, conectores curvos, estado por cor + forma + rotulo (nunca so
+ * cor), realce da cadeia causal ao selecionar, colapso de subarvores e pan/zoom.
+ * Render em SVG (sem WebGL): leve, nitido e legivel no claro e no escuro.
+ */
+
+const KIND_LABEL: Record<NodeKind, string> = {
+  orchestrator: "Orchestrator",
+  agent: "Agente",
+  target: "Alvo",
+  finding: "Finding",
+};
+const STATUS_LABEL: Record<NodeStatus, string> = {
+  pending: "pendente",
+  running: "ativo",
+  done: "concluído",
+  failed: "falhou",
+};
+const KIND_COLOR: Record<NodeKind, string> = {
+  orchestrator: "#e7b84f",
+  agent: "#38bdf8",
+  target: "#c6d2de",
+  finding: "#f0476a",
+};
+const STATUS_COLOR: Record<NodeStatus, string> = {
+  pending: "#6b7280",
+  running: "#38bdf8",
+  done: "#34d399",
+  failed: "#f0476a",
+};
+const KIND_ICON: Record<NodeKind, typeof Bot> = {
+  orchestrator: Sparkles,
+  agent: Bot,
+  target: Crosshair,
+  finding: ShieldAlert,
+};
+
+// Geometria do layout (coordenadas do mundo, pre-transform).
+const NODE_W = 188;
+const NODE_H = 46;
+const COL_GAP = 104; // folga horizontal entre niveis
+const ROW_GAP = 20; // folga vertical entre folhas
+const COL = NODE_W + COL_GAP;
+const ROW = NODE_H + ROW_GAP;
+
+interface Placed {
+  node: GraphNode;
+  x: number;
+  y: number;
+  depth: number;
+  childCount: number; // filhos diretos (visiveis ou nao), para o badge de colapso
+}
+interface Link {
+  id: string;
+  from: Placed;
+  to: Placed;
+}
+interface Layout {
+  placed: Placed[];
+  links: Link[];
+  byId: Map<string, Placed>;
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
+/** Constroi a arvore a partir das arestas (primeiro pai vence) e posiciona tidy-tree. */
+function buildLayout(data: GraphView, collapsed: Set<string>): Layout {
+  const nodes = data.nodes;
+  const byNode = new Map(nodes.map((n) => [n.id, n]));
+  const children = new Map<string, string[]>();
+  const parent = new Map<string, string>();
+  for (const e of data.edges) {
+    if (!byNode.has(e.source) || !byNode.has(e.target)) continue;
+    if (parent.has(e.target)) continue; // mantem arvore: 1 pai por no
+    if (e.target === e.source) continue;
+    parent.set(e.target, e.source);
+    const list = children.get(e.source) ?? [];
+    list.push(e.target);
+    children.set(e.source, list);
+  }
+
+  // Raiz = orchestrator; fallback para o primeiro no.
+  const root = nodes.find((n) => n.kind === "orchestrator") ?? nodes[0];
+  // Nos sem pai (fora o root) penduram no root para nunca sumirem do mapa.
+  for (const n of nodes) {
+    if (n.id !== root?.id && !parent.has(n.id)) {
+      parent.set(n.id, root.id);
+      const list = children.get(root.id) ?? [];
+      list.push(n.id);
+      children.set(root.id, list);
+    }
+  }
+
+  const placed: Placed[] = [];
+  const byId = new Map<string, Placed>();
+  let nextLeaf = 0;
+  const seen = new Set<string>();
+
+  const place = (id: string, depth: number): Placed => {
+    const node = byNode.get(id)!;
+    const kids = (children.get(id) ?? []).filter((k) => byNode.has(k));
+    const expanded = !collapsed.has(id) && kids.length > 0;
+    let y: number;
+    if (expanded) {
+      const placedKids = kids.map((k) => (seen.has(k) ? byId.get(k)! : place(k, depth + 1)));
+      y = (placedKids[0].y + placedKids[placedKids.length - 1].y) / 2;
+    } else {
+      y = nextLeaf * ROW;
+      nextLeaf += 1;
+    }
+    const p: Placed = { node, x: depth * COL, y, depth, childCount: kids.length };
+    placed.push(p);
+    byId.set(id, p);
+    seen.add(id);
+    return p;
+  };
+
+  if (root) {
+    seen.add(root.id);
+    place(root.id, 0);
+  }
+
+  const links: Link[] = [];
+  for (const [src, kids] of children) {
+    if (collapsed.has(src)) continue;
+    const from = byId.get(src);
+    if (!from) continue;
+    for (const k of kids) {
+      const to = byId.get(k);
+      if (to) links.push({ id: `${src}->${k}`, from, to });
+    }
+  }
+
+  let minX = 0;
+  let minY = 0;
+  let maxX = 0;
+  let maxY = 0;
+  if (placed.length) {
+    minX = Math.min(...placed.map((p) => p.x));
+    minY = Math.min(...placed.map((p) => p.y));
+    maxX = Math.max(...placed.map((p) => p.x + NODE_W));
+    maxY = Math.max(...placed.map((p) => p.y + NODE_H));
+  }
+  return { placed, links, byId, bounds: { minX, minY, maxX, maxY } };
+}
+
+/** Ancestrais + descendentes de um no (a cadeia causal a realcar). */
+function causalChain(data: GraphView, id: string): Set<string> {
+  const parent = new Map<string, string>();
+  const children = new Map<string, string[]>();
+  for (const e of data.edges) {
+    if (!parent.has(e.target)) parent.set(e.target, e.source);
+    const l = children.get(e.source) ?? [];
+    l.push(e.target);
+    children.set(e.source, l);
+  }
+  const chain = new Set<string>([id]);
+  let up: string | undefined = id;
+  while (up && parent.has(up)) {
+    up = parent.get(up);
+    if (up) chain.add(up);
+  }
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    for (const c of children.get(cur) ?? []) {
+      if (!chain.has(c)) {
+        chain.add(c);
+        stack.push(c);
+      }
+    }
+  }
+  return chain;
+}
+
+function NodeDetail({ node, onClose }: { node: GraphNode; onClose: () => void }) {
+  return (
+    <div className="absolute right-4 top-4 z-10 w-64 rounded-lg border border-line-strong bg-surface/95 p-3.5 shadow-panel backdrop-blur">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="label text-gold/80">{KIND_LABEL[node.kind] ?? node.kind}</p>
+          <p className="mt-0.5 break-words text-sm font-semibold text-ink">{node.label}</p>
+        </div>
+        <button onClick={onClose} className="btn-quiet p-1" aria-label="Fechar detalhe">
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <dl className="mt-2.5 space-y-1 text-xs">
+        <div className="flex justify-between gap-2">
+          <dt className="text-ink-faint">Estado</dt>
+          <dd className="flex items-center gap-1.5 text-ink-muted">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: STATUS_COLOR[node.status] ?? "#6b7280" }}
+            />
+            {STATUS_LABEL[node.status] ?? node.status}
+          </dd>
+        </div>
+        {node.role && (
+          <div className="flex justify-between gap-2">
+            <dt className="text-ink-faint">Papel</dt>
+            <dd className="font-mono text-ink-muted">{node.role}</dd>
+          </div>
+        )}
+        {node.severity && (
+          <div className="flex justify-between gap-2">
+            <dt className="text-ink-faint">Severidade</dt>
+            <dd className="uppercase text-ink-muted">{node.severity}</dd>
+          </div>
+        )}
+        <div className="flex justify-between gap-2">
+          <dt className="text-ink-faint">ID</dt>
+          <dd className="truncate font-mono text-ink-faint">{node.id}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+interface View {
+  tx: number;
+  ty: number;
+  k: number;
+}
+
+export function AgentGraph({
+  data,
+  onSelectAgent,
+}: {
+  data: GraphView | null;
+  onSelectAgent?: (agent: string | null) => void;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 800, h: 360 });
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<GraphNode | null>(null);
+  const [view, setView] = useState<View>({ tx: 0, ty: 0, k: 1 });
+  const userMoved = useRef(false);
+  const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+
+  const layout = useMemo(
+    () => (data ? buildLayout(data, collapsed) : null),
+    [data, collapsed],
+  );
+  const chain = useMemo(
+    () => (data && selected ? causalChain(data, selected.id) : null),
+    [data, selected],
+  );
+
+  useEffect(() => {
+    onSelectAgent?.(selected?.agent ?? null);
+  }, [selected, onSelectAgent]);
+
+  // Mantem a selecao coerente quando o grafo muda (no sumiu).
+  useEffect(() => {
+    if (selected && data && !data.nodes.some((n) => n.id === selected.id)) setSelected(null);
+  }, [data, selected]);
+
+  // Tamanho do container.
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      setSize({ w: el.clientWidth, h: el.clientHeight });
+    });
+    ro.observe(el);
+    setSize({ w: el.clientWidth, h: el.clientHeight });
+    return () => ro.disconnect();
+  }, []);
+
+  const fit = useCallback(() => {
+    if (!layout || layout.placed.length === 0) return;
+    const { minX, minY, maxX, maxY } = layout.bounds;
+    const bw = Math.max(1, maxX - minX);
+    const bh = Math.max(1, maxY - minY);
+    const pad = 36;
+    const k = Math.min((size.w - pad * 2) / bw, (size.h - pad * 2) / bh, 1.15);
+    const tx = (size.w - bw * k) / 2 - minX * k;
+    const ty = (size.h - bh * k) / 2 - minY * k;
+    setView({ tx, ty, k });
+  }, [layout, size]);
+
+  // Auto-fit enquanto o operador nao mexeu manualmente (segue o grafo ao vivo).
+  useEffect(() => {
+    if (!userMoved.current) fit();
+  }, [fit]);
+
+  const resetFit = useCallback(() => {
+    userMoved.current = false;
+    fit();
+  }, [fit]);
+
+  // Zoom com a roda, ancorado no cursor (wheel nativo nao-passivo).
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      userMoved.current = true;
+      setView((v) => {
+        const factor = Math.exp(-e.deltaY * 0.0015);
+        const k = Math.min(2.4, Math.max(0.2, v.k * factor));
+        const rect = el.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        return {
+          k,
+          tx: cx - ((cx - v.tx) / v.k) * k,
+          ty: cy - ((cy - v.ty) / v.k) * k,
+        };
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty };
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (Math.abs(dx) + Math.abs(dy) > 2) userMoved.current = true;
+    setView((v) => ({ ...v, tx: d.tx + dx, ty: d.ty + dy }));
+  };
+  const endDrag = () => {
+    drag.current = null;
+  };
+
+  const toggleCollapse = (id: string) => {
+    userMoved.current = true;
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  if (!layout || layout.placed.length === 0) {
+    return (
+      <div className="flex h-full w-full items-center justify-center text-sm text-ink-faint">
+        Aguardando a topologia dos agentes...
+      </div>
+    );
+  }
+
+  return (
+    <div ref={wrapRef} className="relative h-full w-full overflow-hidden">
+      <svg
+        className="h-full w-full cursor-grab touch-none select-none active:cursor-grabbing"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerLeave={endDrag}
+      >
+        <g transform={`translate(${view.tx},${view.ty}) scale(${view.k})`}>
+          {/* Conectores pai -> filho (curva de bezier horizontal). */}
+          {layout.links.map((l) => {
+            const x1 = l.from.x + NODE_W;
+            const y1 = l.from.y + NODE_H / 2;
+            const x2 = l.to.x;
+            const y2 = l.to.y + NODE_H / 2;
+            const mid = (x1 + x2) / 2;
+            const inChain = chain ? chain.has(l.from.node.id) && chain.has(l.to.node.id) : false;
+            const live = l.to.node.status === "running";
+            const stroke = chain && !inChain ? "#2a2f3a" : live ? STATUS_COLOR.running : inChain ? "#f0b43f" : "#3a4150";
+            return (
+              <path
+                key={l.id}
+                d={`M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`}
+                fill="none"
+                stroke={stroke}
+                strokeWidth={inChain ? 2 : 1.4}
+                strokeOpacity={chain && !inChain ? 0.5 : 0.9}
+                strokeDasharray={live ? "5 4" : undefined}
+              >
+                {live && (
+                  <animate attributeName="stroke-dashoffset" from="18" to="0" dur="0.9s" repeatCount="indefinite" />
+                )}
+              </path>
+            );
+          })}
+
+          {/* Nos. */}
+          {layout.placed.map((p) => {
+            const n = p.node;
+            const kindColor = KIND_COLOR[n.kind] ?? "#8aa0b4";
+            const statusColor = STATUS_COLOR[n.status] ?? "#6b7280";
+            const Icon = KIND_ICON[n.kind] ?? Bot;
+            const dim = chain ? !chain.has(n.id) : false;
+            const isSel = selected?.id === n.id;
+            const running = n.status === "running";
+            const isCollapsed = collapsed.has(n.id);
+            return (
+              <g
+                key={n.id}
+                transform={`translate(${p.x},${p.y})`}
+                opacity={dim ? 0.32 : 1}
+                className="cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelected((cur) => (cur?.id === n.id ? null : n));
+                }}
+              >
+                {running && (
+                  <rect
+                    x={-3}
+                    y={-3}
+                    width={NODE_W + 6}
+                    height={NODE_H + 6}
+                    rx={11}
+                    fill="none"
+                    stroke={STATUS_COLOR.running}
+                    strokeWidth={1.5}
+                    opacity={0.5}
+                  >
+                    <animate attributeName="opacity" values="0.15;0.6;0.15" dur="1.6s" repeatCount="indefinite" />
+                  </rect>
+                )}
+                <rect
+                  width={NODE_W}
+                  height={NODE_H}
+                  rx={9}
+                  fill="#121620"
+                  stroke={isSel ? "#f0b43f" : kindColor}
+                  strokeWidth={isSel ? 2 : 1.25}
+                  strokeOpacity={isSel ? 1 : 0.65}
+                />
+                {/* Faixa de tipo a esquerda. */}
+                <rect width={4} height={NODE_H} rx={2} fill={kindColor} />
+                <foreignObject x={12} y={5} width={NODE_W - 20} height={NODE_H - 10}>
+                  <div className="flex h-full w-full items-center gap-2">
+                    <Icon className="h-4 w-4 shrink-0" style={{ color: kindColor }} />
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <div className="truncate text-[12.5px] font-semibold text-ink">{n.label}</div>
+                      <div className="flex items-center gap-1 truncate">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: statusColor }} />
+                        <span className="truncate font-mono text-[10px] text-ink-faint">
+                          {n.role ? `${n.role} · ` : ""}
+                          {STATUS_LABEL[n.status] ?? n.status}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </foreignObject>
+                {/* Botao de colapso/expansao quando ha filhos. */}
+                {p.childCount > 0 && (
+                  <g
+                    transform={`translate(${NODE_W - 2},${NODE_H / 2})`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleCollapse(n.id);
+                    }}
+                  >
+                    <circle r={9} fill="#0b0e14" stroke={kindColor} strokeWidth={1.2} />
+                    <text textAnchor="middle" dominantBaseline="central" fontSize={12} fill="#c6d2de">
+                      {isCollapsed ? "+" : "−"}
+                    </text>
+                    {isCollapsed && p.childCount > 0 && (
+                      <text x={14} textAnchor="start" dominantBaseline="central" fontSize={10} fill="#6b7280">
+                        {p.childCount}
+                      </text>
+                    )}
+                  </g>
+                )}
+              </g>
+            );
+          })}
+        </g>
+      </svg>
+
+      {/* Controles (zoom/fit). */}
+      <div className="absolute right-4 top-4 z-10 flex gap-1">
+        <button onClick={resetFit} title="Ajustar à tela" className="btn-quiet rounded-md p-1.5">
+          <Maximize2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {selected && <NodeDetail node={selected} onClose={() => setSelected(null)} />}
+    </div>
+  );
+}

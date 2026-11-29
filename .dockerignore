@@ -1,0 +1,20 @@
+# Nunca mande para o build context (acelera e evita arrastar node_modules do host,
+# cujos shims apontam para node.exe no Windows).
+**/node_modules
+**/dist
+**/__pycache__
+*.pyc
+.git
+.github
+.venv
+venv
+analysis
+anubis_runs
+anubis_portal_data
+anubis_runs/**
+*.log
+.omc
+.mypy_cache
+.ruff_cache
+.pytest_cache
+graphify-out

@@ -1,0 +1,123 @@
+"""Tool `shell` - executa comandos DENTRO do sandbox (nunca no host).
+
+A execução real vai pelo ``anubis.sandbox`` (Docker exec). Antes de rodar, os
+guarda-rails da camada ⑥ (``anubis.guard``) sao aplicados em ordem: approval gate
+(regra/decisor), controle de ruido (anti-repeticao) e orcamento de comandos.
+Comandos barrados por qualquer gate nao chegam ao sandbox.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+
+from anubis.guard import approval
+from anubis.guard.target_gate import check_command, resolve_host_ips
+from anubis.tools.base import tool
+from anubis.tools.context import ToolContext, current_context
+
+#: Palavras que o operador usa para APROVAR um comando pausado em HITL.
+_APPROVE_WORDS = ("aprovar", "aprovo", "aprovado", "approve", "sim", "ok", "autorizo", "pode")
+#: Prefixos que aprovam COM edicao de argumentos: "aprovar: <novo comando>".
+_EDIT_PREFIXES = ("aprovar:", "approve:", "editar:", "edit:")
+
+
+@dataclass
+class _HitlDecision:
+    approved: bool
+    command: str
+    message: str = ""
+
+
+def _decide(reply: str) -> tuple[str, str | None]:
+    """Interpreta a resposta do operador: ('approve'|'reject'|'edit', comando?)."""
+    r = reply.strip()
+    low = r.lower()
+    for p in _EDIT_PREFIXES:
+        if low.startswith(p):
+            return ("edit", r.split(":", 1)[1].strip())
+    if any(low == w or low.startswith(w + " ") for w in _APPROVE_WORDS):
+        return ("approve", None)
+    return ("reject", None)
+
+
+def _await_hitl(
+    ctx: ToolContext, command: str, verdict: approval.ApprovalResult, timeout_s: int = 1800
+) -> _HitlDecision:
+    """Pausa um comando de alto impacto e aguarda a decisao do operador.
+
+    Emite ``hitl_interrupt`` no console. Com canal (portal): bloqueia ate aprovar /
+    rejeitar / editar, ou o operador encerrar. Sem canal (CLI/sub-agente sem
+    operador): FALHA FECHADO - acao de alto impacto nao roda sem aprovacao humana.
+    """
+    risk = verdict.reason or "acao de alto impacto"
+    if ctx.events is not None:
+        ctx.events.emit("hitl_interrupt", command=command, risk=risk, agent=ctx.agent_name)
+    if ctx.poll_inbox is None:
+        return _HitlDecision(
+            False,
+            command,
+            f"[hitl:deny] {risk}: exige aprovacao do operador e nao ha canal nesta "
+            "sessao. Peca aprovacao ao operador ou use uma abordagem menos intrusiva.",
+        )
+    deadline = time.monotonic() + max(1, int(timeout_s))
+    while time.monotonic() < deadline:
+        if ctx.should_terminate is not None and ctx.should_terminate():
+            return _HitlDecision(False, command, "[hitl:deny] sessao encerrada antes da aprovacao.")
+        for reply in ctx.poll_inbox():
+            if not reply.strip():
+                continue
+            kind, edited = _decide(reply)
+            if kind == "approve":
+                return _HitlDecision(True, command)
+            if kind == "edit" and edited:
+                return _HitlDecision(True, edited)
+            return _HitlDecision(
+                False, command, f"[hitl:deny] rejeitado pelo operador: {reply.strip()}"
+            )
+        time.sleep(1.0)
+    return _HitlDecision(
+        False, command, f"[hitl:deny] sem aprovacao do operador no tempo previsto ({risk})."
+    )
+
+
+@tool("shell", "Executa um comando no sandbox e retorna stdout/stderr.")
+def shell(command: str, timeout: int = 120) -> str:
+    ctx = current_context()
+
+    # (1) approval gate: regra/decisor.
+    verdict = approval.check(command, ctx.approval_policy)
+    if verdict.decision is approval.Decision.DENY:
+        return f"[approval:deny] comando recusado ({verdict.decider.value}): {verdict.reason}"
+    if verdict.decision is approval.Decision.CONFIRM:
+        # HITL deterministico: acao de alto impacto pausa e espera o operador.
+        decision = _await_hitl(ctx, command, verdict)
+        if not decision.approved:
+            return decision.message
+        command = decision.command  # pode ter sido editado na aprovacao
+
+    # (2) controle de ruido: anti-repeticao / anti-flooding.
+    if ctx.noise is not None:
+        noise = ctx.noise.check(command)
+        if not noise.allowed:
+            return f"[noise:deny] comando recusado: {noise.reason}"
+
+    # (3) orcamento de comandos do scan.
+    if ctx.budget is not None and not ctx.budget.charge_command():
+        return "[budget:deny] orçamento de comandos do scan esgotado."
+
+    # (4) target gate: escopo do engajamento barra destino fora, comando a comando.
+    # Sem isso o guard só valida a entrada do scan e um host fora de escopo
+    # digitado no meio da execução passaria.
+    if ctx.target_gate and ctx.scope is not None:
+        # resolver ligado: barra DNS rebinding (host in-scope -> IP bloqueado).
+        gate = check_command(command, ctx.scope, resolver=resolve_host_ips)
+        if not gate.allowed:
+            return f"[scope:deny] {gate.reason}"
+
+    if ctx.sandbox is None:
+        return "[erro] sandbox indisponível nesta sessão."
+
+    result = ctx.sandbox.exec(command, timeout=timeout)
+    body = result.output or "(sem saída)"
+    return f"[exit={result.exit_code}]\n{body}"

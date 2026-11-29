@@ -1,0 +1,49 @@
+# ANUBIS - Portal do Consultor (backend FastAPI + frontend buildado na mesma imagem).
+# Multi-stage: Node builda o frontend (Vite) -> Python serve a API e o estatico numa
+# porta so (8000). Sobe via `docker compose up -d` junto do Postgres.
+
+# --- Stage 1: build do frontend (Vite) ----------------------------------------
+FROM node:22-bookworm-slim AS web
+WORKDIR /src/anubis/portal/frontend
+COPY anubis/portal/frontend/package.json anubis/portal/frontend/package-lock.json* ./
+RUN npm install
+COPY anubis/portal/frontend/ ./
+RUN npm run build
+
+# --- Stage 2: runtime Python ---------------------------------------------------
+FROM python:3.12-slim-bookworm
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+
+# docker CLI estatico: o portal usa o SDK (via socket) para subir o sandbox e o
+# CLI `docker` (subprocess) para dar start no projeto do SysReptor.
+ARG DOCKER_CLI_VERSION=27.3.1
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git \
+    && curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz" -o /tmp/d.tgz \
+    && tar -xzf /tmp/d.tgz -C /tmp \
+    && install -m 0755 /tmp/docker/docker /usr/local/bin/docker \
+    && rm -rf /tmp/d.tgz /tmp/docker \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node + Claude Code CLI: o backend de assinatura 'claude' faz shell-out para
+# `claude --print` usando o token OAuth (CLAUDE_CODE_OAUTH_TOKEN). Reaproveita o
+# node do stage web (mesma base bookworm) e instala o CLI globalmente.
+COPY --from=web /usr/local/bin/node /usr/local/bin/node
+COPY --from=web /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && npm install -g @anthropic-ai/claude-code \
+    && claude --version \
+    && rm -rf /root/.npm
+
+# Dependencias + pacote (editable: o frontend_dist default resolve para /app/anubis).
+COPY pyproject.toml README.md ./
+COPY anubis/ ./anubis/
+RUN pip install -e ".[portal,sandbox,mcp,db]" mitmproxy
+
+# Frontend buildado servido pelo proprio backend (mesma origem, sem CORS/Vite).
+COPY --from=web /src/anubis/portal/frontend/dist ./anubis/portal/frontend/dist
+
+EXPOSE 8000
+CMD ["python", "-m", "anubis.portal"]
