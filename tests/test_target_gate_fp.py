@@ -90,6 +90,6 @@ def test_placeholder_dotless_em_url_nao_e_host() -> None:
 
 def test_url_para_dominio_fora_do_escopo_ainda_barra() -> None:
     s = _scope(in_scope=["10.129.247.123"])
-    v = check_command("curl https://evil.com/x", s)
+    v = check_command("curl https://evil.com/x", s, strict=True)
     assert v.allowed is False
     assert "evil.com" in v.offenders

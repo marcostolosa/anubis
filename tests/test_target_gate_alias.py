@@ -45,7 +45,9 @@ def test_vhost_resolve_para_ip_in_scope_autoriza_em_runtime() -> None:
 
 def test_host_resolve_fora_do_escopo_negado() -> None:
     s = _scope(in_scope=["10.129.247.0/24"])
-    v = check_command("curl http://evil.com/", s, resolver=_res({"evil.com": ["1.2.3.4"]}))
+    v = check_command(
+        "curl http://evil.com/", s, resolver=_res({"evil.com": ["1.2.3.4"]}), strict=True
+    )
     assert v.allowed is False
     assert "evil.com" in v.offenders
     assert s.allows("evil.com") is False

@@ -553,7 +553,7 @@ export function RunPage() {
       </section>
 
       <div className="mt-6">
-        <ArtifactsPanel scanId={scan.id} live={isLive} />
+        <ArtifactsPanel scanId={scan.id} live={isLive} target={scan.target} />
       </div>
 
       {/* Descobertas (assets + notas) junto do bloco de resultados/findings. */}

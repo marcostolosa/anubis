@@ -42,7 +42,7 @@ def test_researcher_acessa_web_publica_para_osint() -> None:
     s = _scope(in_scope=["10.129.247.123"])
     r = _res({"crt.sh": ["1.2.3.4"]})
     # Agente comum: negado (destino fora do escopo).
-    assert check_command("curl https://crt.sh/?q=htb", s, resolver=r).allowed is False
+    assert check_command("curl https://crt.sh/?q=htb", s, resolver=r, strict=True).allowed is False
     # Researcher (allow_web): liberado.
     v = check_command("curl https://crt.sh/?q=htb", s, resolver=r, allow_web=True)
     assert v.allowed is True

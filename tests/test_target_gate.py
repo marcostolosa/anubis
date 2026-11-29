@@ -20,6 +20,48 @@ def _scope(**kwargs) -> Scope:
     return Scope(**base)
 
 
+# ---------------------------------------------------------------------------
+# Modo PERMISSIVO (default): o gate so barra out_of_scope e IP interno (anti-SSRF);
+# destino publico/externo desconhecido passa. O alvo e o IP in-scope; o sandbox e o
+# controle de rede real. Modo estrito (strict=True) restaura a exigencia de in_scope.
+# ---------------------------------------------------------------------------
+
+
+def test_permissivo_libera_destino_publico_desconhecido() -> None:
+    # Por padrao, um dominio/IP publico fora do in_scope NAO e barrado.
+    assert check_command("nmap -sV 8.8.8.8", _scope()).allowed
+    assert check_command("curl https://crt.sh/?q=x", _scope()).allowed
+
+
+def test_permissivo_ainda_barra_out_of_scope() -> None:
+    # out_of_scope e anti-SSRF NUNCA afrouxam, nem no permissivo.
+    assert not check_command("curl https://admin.example.com/", _scope()).allowed
+    assert not check_command("curl http://169.254.169.254/latest/", _scope()).allowed
+    assert not check_command("curl http://192.168.0.1/", _scope()).allowed
+
+
+def test_vhost_do_alvo_liberado_por_resolve_e_etc_hosts() -> None:
+    s = _scope(in_scope=["10.129.247.123"])
+    # --resolve/Host: o vhost aparece junto do IP in-scope no mesmo comando.
+    v = check_command(
+        'curl -H "Host: api.alvo.htb" http://10.129.247.123/', s
+    )
+    assert v.allowed, v.reason
+    assert "api.alvo.htb" in v.auto_scoped  # entrou no escopo como alias do alvo
+    # escrita no /etc/hosts mapeando o vhost para o IP in-scope (scope novo): vira alias.
+    s2 = _scope(in_scope=["10.129.247.123"])
+    v2 = check_command('echo "10.129.247.123 api.alvo.htb" >> /etc/hosts', s2)
+    assert v2.allowed, v2.reason
+    assert "api.alvo.htb" in v2.auto_scoped
+
+
+def test_printf_com_newline_nao_quebra_o_ip_in_scope() -> None:
+    # `printf "http://IP\n"` colava o \n no IP; o alvo in-scope nao pode cair como fora.
+    s = _scope(in_scope=["10.129.247.123"])
+    assert extract_targets(r'printf "http://10.129.247.123\n" > urls.txt') == ["10.129.247.123"]
+    assert check_command(r'printf "http://10.129.247.123\n" > urls.txt', s).allowed
+
+
 def test_alvo_in_scope_passa() -> None:
     verdict = check_command("curl -s https://www.example.com/login", _scope())
     assert verdict.allowed, verdict.reason
@@ -27,7 +69,7 @@ def test_alvo_in_scope_passa() -> None:
 
 
 def test_alvo_fora_do_escopo_e_negado() -> None:
-    verdict = check_command("nmap -sV 8.8.8.8", _scope())
+    verdict = check_command("nmap -sV 8.8.8.8", _scope(), strict=True)
     assert not verdict.allowed
     assert verdict.offenders == ["8.8.8.8"]
     assert "fora do escopo" in verdict.reason
@@ -49,7 +91,7 @@ def test_exclusao_vale_em_qualquer_ponto_do_engajamento() -> None:
 
 def test_cidr_in_scope() -> None:
     assert check_command("nmap -p- 10.0.0.7", _scope()).allowed
-    assert not check_command("nmap -p- 10.0.0.300", _scope()).allowed
+    assert not check_command("nmap -p- 10.0.0.300", _scope(), strict=True).allowed
 
 
 def test_infra_de_toolchain_e_liberada() -> None:
@@ -102,7 +144,9 @@ def test_out_of_scope_tem_precedencia_sobre_infra() -> None:
 
 
 def test_multiplos_offenders_no_mesmo_comando() -> None:
-    verdict = check_command("curl https://example.com; curl https://evil.test", _scope())
+    verdict = check_command(
+        "curl https://example.com; curl https://evil.test", _scope(), strict=True
+    )
     assert not verdict.allowed
     assert verdict.offenders == ["evil.test"]
 
@@ -118,7 +162,8 @@ def test_shell_usa_o_gate_antes_do_sandbox() -> None:
 
     token = set_context(ToolContext(sandbox=None, scope=_scope()))
     try:
-        denied = shell("curl -s https://evil.test/x")
+        # admin.example.com esta em out_of_scope: bloqueado mesmo no modo permissivo.
+        denied = shell("curl -s https://admin.example.com/x")
         assert denied.startswith("[scope:deny]")
         # in-scope sem sandbox chega na checagem seguinte, não no gate
         allowed = shell("curl -s https://example.com")

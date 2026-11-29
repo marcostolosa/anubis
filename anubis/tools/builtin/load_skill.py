@@ -21,8 +21,13 @@ from anubis.tools.context import current_context
 def load_skill(name: str) -> str:
     key = name.strip()
     skills = list_skills()  # varredura unica: serve tanto a busca quanto o fallback
+    # O catalogo usa nomes SEM namespace (``httpx``, ``nmap``); o modelo as vezes
+    # inventa um prefixo (``tooling/httpx``, ``skills/nmap``) ou muda a caixa. Toleramos
+    # ambos: casa exato, depois pelo ultimo segmento do caminho, depois ignorando caixa.
+    base = key.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    wanted = {key.lower(), base.lower()}
     for skill in skills:
-        if skill.name == key:
+        if skill.name == key or skill.name == base or skill.name.lower() in wanted:
             try:  # contabilidade de cobertura de skills (best-effort)
                 current_context().skills_used.add(skill.name)
             except RuntimeError:

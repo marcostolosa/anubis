@@ -291,6 +291,48 @@ function queryOf(url: string): string {
   }
 }
 
+/** TLDs de lab (HTB/THM/...): um vhost desses pertence ao alvo do engajamento. */
+const LAB_TLD = /\.(htb|thm|local|lan|box|vh|internal|corp|intranet|localdomain)$/i;
+/** Infra de toolchain/OSINT: nunca conta como "do alvo" no filtro. */
+const INFRA_HOSTS = new Set([
+  "github.com",
+  "raw.githubusercontent.com",
+  "objects.githubusercontent.com",
+  "codeload.github.com",
+  "api.github.com",
+  "pypi.org",
+  "files.pythonhosted.org",
+  "registry.npmjs.org",
+  "crt.sh",
+  "nvd.nist.gov",
+  "services.nvd.nist.gov",
+  "api.pdcp.io",
+  "cloud.projectdiscovery.io",
+  "templates.nuclei.sh",
+]);
+
+/** Dominio base (ultimos 2 rotulos): api.htb-airport.htb -> htb-airport.htb. */
+function baseDomain(host: string): string {
+  const h = host.split(":")[0];
+  const parts = h.split(".").filter(Boolean);
+  return parts.length <= 2 ? h : parts.slice(-2).join(".");
+}
+
+/** O host da request pertence ao alvo (IP do alvo, vhost de lab, ou mesmo dominio base)? */
+function isTargetHost(host: string, targetHost: string): boolean {
+  const h = host.split(":")[0].toLowerCase();
+  const t = targetHost.split(":")[0].toLowerCase();
+  if (!h || INFRA_HOSTS.has(h)) return false;
+  if (h === t) return true;
+  if (LAB_TLD.test(h)) return true; // vhost de lab (api.alvo.htb) descoberto do alvo
+  if (t && t.includes(".") && !/^\d+\.\d+\.\d+\.\d+$/.test(t)) {
+    return baseDomain(h) === baseDomain(t); // mesmo dominio base do alvo
+  }
+  return false;
+}
+
+type StatusFilter = "all" | "2xx" | "3xx";
+
 /** Folha da arvore: uma request (metodo + status + query + tamanho). */
 function FlowRow({
   flow,
@@ -404,12 +446,23 @@ function FlowTree({
   );
 }
 
-export function ArtifactsPanel({ scanId, live }: { scanId: string; live: boolean }) {
+export function ArtifactsPanel({
+  scanId,
+  live,
+  target = "",
+}: {
+  scanId: string;
+  live: boolean;
+  target?: string;
+}) {
   const [data, setData] = useState<Artifacts | null>(null);
   const [flows, setFlows] = useState<FlowList | null>(null);
   const [stale, setStale] = useState(false);
   const [openFlow, setOpenFlow] = useState<FlowSummary | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [onlyTarget, setOnlyTarget] = useState(false);
+  const targetHost = useMemo(() => hostOf(target), [target]);
 
   // O-008: falha de atualizacao vira indicador (nao silencio), mantem o ultimo
   // estado e reagenda com backoff; usa allSettled para nao descartar o que deu certo.
@@ -439,12 +492,16 @@ export function ArtifactsPanel({ scanId, live }: { scanId: string; live: boolean
   const shots = data?.screenshots ?? [];
   const hasDetail = flows?.has_detail ?? false;
   const totalBytes = data?.flows.bytes ?? 0;
-  // So respostas 2xx-3xx (sucesso + redirect); 4xx/5xx sao ruido no recon.
+  // So respostas 2xx-3xx (sucesso + redirect); 4xx/5xx sao ruido no recon. Depois
+  // aplica o filtro de status (2xx | 3xx) e o "so alvo" (dominios/vhosts do alvo).
   // Ordem cronologica (como foram feitas); o backend ja entrega assim.
-  const flowList = useMemo(
-    () => (flows?.flows ?? []).filter((f) => f.status != null && f.status >= 200 && f.status < 400),
-    [flows],
-  );
+  const flowList = useMemo(() => {
+    let out = (flows?.flows ?? []).filter((f) => f.status != null && f.status >= 200 && f.status < 400);
+    if (statusFilter === "2xx") out = out.filter((f) => f.status! < 300);
+    else if (statusFilter === "3xx") out = out.filter((f) => f.status! >= 300);
+    if (onlyTarget && targetHost) out = out.filter((f) => isTargetHost(hostOf(f.url), targetHost));
+    return out;
+  }, [flows, statusFilter, onlyTarget, targetHost]);
 
   return (
     <section className="panel flex flex-col p-0">
@@ -479,10 +536,35 @@ export function ArtifactsPanel({ scanId, live }: { scanId: string; live: boolean
         </div>
 
         <div>
-          <div className="mb-1.5 flex items-center gap-2">
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <Network className="h-3.5 w-3.5 text-cyan" />
             <p className="label">Historico HTTP</p>
-            <span className="chip font-mono text-[9px] text-ink-faint">2xx-3xx</span>
+            <div className="flex items-center gap-1 rounded-md border border-line bg-base/40 p-0.5">
+              {(["all", "2xx", "3xx"] as StatusFilter[]).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setStatusFilter(s)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition ${
+                    statusFilter === s ? "bg-cyan/20 text-cyan" : "text-ink-faint hover:text-ink-muted"
+                  }`}
+                >
+                  {s === "all" ? "2xx-3xx" : s}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setOnlyTarget((v) => !v)}
+              title="Mostrar so requests para os dominios/vhosts do alvo"
+              className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition ${
+                onlyTarget
+                  ? "border-gold/50 bg-gold/15 text-gold"
+                  : "border-line text-ink-faint hover:text-ink-muted"
+              }`}
+            >
+              so alvo
+            </button>
             <span className="font-mono text-[10px] text-ink-faint">{human(totalBytes)}</span>
           </div>
 
