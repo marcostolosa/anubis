@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { MessagesSquare } from "lucide-react";
 
 import type { TranscriptEvent } from "../types";
+import { Markdown } from "./Markdown";
 
 /**
  * Sala dos agentes: o fluxo de COORDENACAO entre os agentes como um chat (baloes
@@ -21,6 +22,14 @@ interface Bubble {
   tone: "normal" | "ask" | "fail" | "done";
   text: string;
   ts: string;
+  md: boolean; // renderiza o corpo como Markdown (falas dos agentes/operador)
+}
+
+/** Mensagem do mural do time ([time] ...): descobre QUEM falou pelo proprio texto. */
+function teamFrom(text: string): { author: string; body: string } {
+  const body = text.replace(/^\[time\]\s*/, "").trim();
+  const m = body.match(/\bpor\s+([\w.\-]+)\s*:/i) ?? body.match(/\bagente\s+([\w.\-]+)\b/i);
+  return { author: m ? m[1] : "time", body };
 }
 
 function senderLabel(ev: TranscriptEvent): string {
@@ -65,18 +74,46 @@ function toBubble(ev: TranscriptEvent, i: number): Bubble | null {
   const mk = (
     text: string,
     tone: Bubble["tone"] = "normal",
+    md = false,
     side: Side = sender === "Operador" ? "right" : "left",
-  ): Bubble => ({ ...base, system: false, side, sender, color, tone, text });
+  ): Bubble => ({ ...base, system: false, side, sender, color, tone, md, text });
+  const sys = (text: string): Bubble => ({
+    ...base,
+    system: true,
+    side: "left",
+    sender: "",
+    color,
+    tone: "normal",
+    md: false,
+    text,
+  });
 
   switch (ev.kind) {
+    // Fala de um agente ou do operador. Mensagem do mural ([time] ...) NAO e do
+    // operador: e do agente que a gerou - mostra por quem falou, nao como Operador.
     case "message":
-      return ev.text?.trim() ? mk(clip(ev.text)) : null;
-    case "analyst":
-      return ev.text?.trim() ? mk(clip(ev.text)) : null;
+    case "analyst": {
+      const raw = ev.text?.trim();
+      if (!raw) return null;
+      if (raw.startsWith("[time]")) {
+        const { author, body } = teamFrom(raw);
+        return {
+          ...base,
+          system: false,
+          side: "left",
+          sender: author,
+          color: senderColor(author),
+          tone: "normal",
+          md: false,
+          text: clip(body),
+        };
+      }
+      return mk(clip(raw), "normal", true); // fala real -> Markdown
+    }
     case "agent_spawn":
       return mk(`despachou ${ev.role ?? "agente"}: ${clip(ev.task ?? "", 240)}`);
     case "ask_operator":
-      return mk(`pergunta: ${clip(ev.question ?? "", 300)}`, "ask");
+      return mk(`pergunta: ${clip(ev.question ?? "", 300)}`, "ask", true);
     case "hitl_interrupt":
       return mk(`pede aprovação: ${clip(ev.risk ?? "ação de alto impacto", 300)}`, "ask");
     case "agent_fail":
@@ -84,17 +121,17 @@ function toBubble(ev: TranscriptEvent, i: number): Bubble | null {
     case "tool_call":
       if (ev.tool === "agent_finish") {
         const s = parseSummary(ev.args);
-        return mk(`concluiu${s ? `: ${clip(s, 300)}` : ""}`, "done");
+        return mk(`concluiu${s ? `: ${clip(s, 300)}` : ""}`, "done", !!s);
       }
       return null; // comandos/ferramentas ficam no console
     case "scan_start":
-      return { ...base, system: true, side: "left", sender: "", color, tone: "normal", text: `scan iniciado · ${ev.target ?? ""}` };
+      return sys(`scan iniciado · ${ev.target ?? ""}`);
     case "scan_end":
-      return { ...base, system: true, side: "left", sender: "", color, tone: "normal", text: `scan ${ev.status ?? "encerrado"}` };
+      return sys(`scan ${ev.status ?? "encerrado"}`);
     case "phase_changed":
-      return { ...base, system: true, side: "left", sender: "", color, tone: "normal", text: `fase: ${ev.phase ?? "?"}` };
+      return sys(`fase: ${ev.phase ?? "?"}`);
     case "standby":
-      return { ...base, system: true, side: "left", sender: "", color, tone: "normal", text: `standby · ${ev.reason ?? "aguardando"}` };
+      return sys(`standby · ${ev.reason ?? "aguardando"}`);
     default:
       return null;
   }
@@ -135,7 +172,13 @@ function BubbleView({ b, sameAsPrev }: { b: Bubble; sameAsPrev: boolean }) {
             right ? "bg-gold/10 text-ink" : "bg-surface/60 text-ink-muted"
           }`}
         >
-          <span className="whitespace-pre-wrap break-words">{b.text}</span>
+          {b.md ? (
+            <div className="min-w-0 break-words [&_*]:text-[12px] [&_p]:my-0.5 [&_pre]:my-1 [&_ul]:my-0.5 [&_ol]:my-0.5">
+              <Markdown text={b.text} />
+            </div>
+          ) : (
+            <span className="whitespace-pre-wrap break-words">{b.text}</span>
+          )}
           <span className="mt-0.5 block text-right text-[9px] text-ink-faint">{hhmm(b.ts)}</span>
         </div>
       </div>

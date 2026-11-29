@@ -1,21 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Boxes,
-  Check,
-  ChevronDown,
-  Copy,
-  Globe,
-  KeyRound,
-  Network,
-  Radar,
-  Search,
-  Server,
-  StickyNote,
-} from "lucide-react";
+import { Boxes, Check, Copy, Globe, KeyRound, Network, Radar, Search, Server } from "lucide-react";
 
 import { api } from "../api";
 import type { AssetDiscovery, Discoveries } from "../types";
-import { Markdown } from "./Markdown";
 
 type Icon = typeof Server;
 
@@ -134,29 +121,6 @@ function AssetGroup({
   );
 }
 
-/** Nota do agente: entrada compacta e colapsavel (nao uma parede de texto). */
-function NoteEntry({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  const long = text.length > 180 || text.includes("\n");
-  return (
-    <li className="overflow-hidden rounded-md border border-line border-l-2 border-l-amber-400/50 bg-surface/40">
-      <div className={`px-3 py-2 text-[13px] leading-relaxed ${open || !long ? "" : "line-clamp-3"}`}>
-        <Markdown text={text} />
-      </div>
-      {long && (
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="flex w-full items-center gap-1 border-t border-line/40 px-3 py-1 text-[11px] text-ink-faint transition hover:bg-surface-raised/50 hover:text-ink-muted"
-        >
-          <ChevronDown className={`h-3 w-3 transition ${open ? "rotate-180" : ""}`} />
-          {open ? "menos" : "ver mais"}
-        </button>
-      )}
-    </li>
-  );
-}
-
 type Tab = "all" | string;
 
 export function DiscoveriesPanel({ scanId, live }: { scanId: string; live: boolean }) {
@@ -195,7 +159,6 @@ export function DiscoveriesPanel({ scanId, live }: { scanId: string; live: boole
   }, [scanId, live]);
 
   const assets = useMemo(() => data?.assets ?? [], [data]);
-  const notes = data?.notes ?? [];
 
   // Agrupa por tipo, maior grupo primeiro.
   const groupList = useMemo(() => {
@@ -220,9 +183,8 @@ export function DiscoveriesPanel({ scanId, live }: { scanId: string; live: boole
     .map(([kind, list]) => [kind, list.filter(matches)] as const)
     .filter(([, list]) => list.length > 0);
 
-  const showNotes = (tab === "all" || tab === "notes") && notes.length > 0;
-  const bodyEmpty = visibleGroups.length === 0 && !showNotes;
-  const total = assets.length + notes.length;
+  const bodyEmpty = visibleGroups.length === 0;
+  const total = assets.length;
 
   return (
     <section className="panel flex flex-col overflow-hidden p-0">
@@ -243,8 +205,8 @@ export function DiscoveriesPanel({ scanId, live }: { scanId: string; live: boole
         </span>
       </header>
 
-      {/* Filtros segmentados por tipo + notas, com contagem. */}
-      {(groupList.length > 0 || notes.length > 0) && (
+      {/* Filtros segmentados por tipo, com contagem. */}
+      {groupList.length > 0 && (
         <div className="flex gap-1 overflow-x-auto border-b border-line bg-base/30 px-2 py-1.5">
           <TabChip active={tab === "all"} onClick={() => setTab("all")} label="Tudo" n={total} />
           {groupList.map(([kind, list]) => {
@@ -260,20 +222,11 @@ export function DiscoveriesPanel({ scanId, live }: { scanId: string; live: boole
               />
             );
           })}
-          {notes.length > 0 && (
-            <TabChip
-              active={tab === "notes"}
-              onClick={() => setTab("notes")}
-              label="Notas"
-              n={notes.length}
-              dot="bg-amber-400"
-            />
-          )}
         </div>
       )}
 
       {/* Busca sobre assets. */}
-      {assets.length > 6 && tab !== "notes" && (
+      {assets.length > 6 && (
         <div className="relative border-b border-line px-3 py-2">
           <Search className="pointer-events-none absolute left-5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
           <input
@@ -301,23 +254,6 @@ export function DiscoveriesPanel({ scanId, live }: { scanId: string; live: boole
             {visibleGroups.map(([kind, list]) => (
               <AssetGroup key={kind} kind={kind} list={list} copied={copied} onCopy={copy} />
             ))}
-
-            {showNotes && (
-              <div>
-                <div className="mb-1 flex items-center gap-1.5">
-                  <StickyNote className="h-3.5 w-3.5 text-amber-400" />
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-400">
-                    Notas do agente
-                  </span>
-                  <span className="font-mono text-[11px] text-ink-faint">{notes.length}</span>
-                </div>
-                <ul className="space-y-1.5">
-                  {notes.map((n, i) => (
-                    <NoteEntry key={i} text={n} />
-                  ))}
-                </ul>
-              </div>
-            )}
           </>
         )}
       </div>

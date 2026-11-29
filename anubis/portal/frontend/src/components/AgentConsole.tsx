@@ -90,6 +90,7 @@ interface Row {
   color: string;
   summary: ReactNode;
   detail: ReactNode | null; // null = sem expandir
+  defaultOpen?: boolean; // raciocinio/notas ja nascem abertos; o resto, colapsado
 }
 
 function toolRow(ev: TranscriptEvent, output?: string): Row {
@@ -125,6 +126,8 @@ function toolRow(ev: TranscriptEvent, output?: string): Row {
       </>
     ),
     detail: primary || out ? detail : null,
+    // Raciocinio e notas ja aparecem abertos; comandos/outputs ficam colapsados.
+    defaultOpen: markdownTool,
   };
 }
 
@@ -285,7 +288,7 @@ function eventRow(ev: TranscriptEvent, output?: string): Row {
 }
 
 function RowView({ row }: { row: Row }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(row.defaultOpen ?? false);
   const IconC = row.icon;
   const expandable = row.detail !== null;
   return (
@@ -336,6 +339,9 @@ function AgentGroup({ name, events }: { name: string; events: TranscriptEvent[] 
     const e = events[i];
     if (e.kind === "tool_output") continue; // consumido pelo call
     if (e.kind === "llm_usage") continue; // telemetria vai pro strip, nao polui o console
+    // Mural do time ([time] ...) e conversa de coordenacao: vai pra Sala dos agentes,
+    // nao pro console (e nao e fala do operador).
+    if (e.kind === "analyst" && (e.text ?? "").startsWith("[time] ")) continue;
     let output: string | undefined;
     if (e.kind === "tool_call") {
       const nxt = events[i + 1];
