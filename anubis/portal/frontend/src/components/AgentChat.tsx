@@ -28,7 +28,7 @@ interface Bubble {
 /** Mensagem do mural do time ([time] ...): descobre QUEM falou pelo proprio texto. */
 function teamFrom(text: string): { author: string; body: string } {
   const body = text.replace(/^\[time\]\s*/, "").trim();
-  const m = body.match(/\bpor\s+([\w.\-]+)\s*:/i) ?? body.match(/\bagente\s+([\w.\-]+)\b/i);
+  const m = body.match(/\bpor\s+([\w.-]+)\s*:/i) ?? body.match(/\bagente\s+([\w.-]+)\b/i);
   return { author: m ? m[1] : "time", body };
 }
 
