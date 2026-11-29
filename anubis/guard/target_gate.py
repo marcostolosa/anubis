@@ -92,6 +92,24 @@ NON_HOST_SUFFIXES: frozenset[str] = frozenset(
     dll so dylib php rb go rs java class jar""".split()
 )
 
+#: TLDs de 3+ letras aceitos como host CRU (sem esquema). Sem isto, tokens de codigo
+#: ``palavra.palavra`` (``json.tool``, ``os.path.dirname``, ``socket.timeout``,
+#: ``s.close``) casavam a regex de hostname e viravam "destino fora do escopo",
+#: bloqueando comando legitimo. ccTLDs de 2 letras passam pelo tamanho (todos reais).
+#: Inclui TLDs de lab (htb/thm/local/...) usados em treino. Em URL explicita
+#: (``http://...``) o host e extraido mesmo fora desta lista.
+_COMMON_TLDS: frozenset[str] = frozenset(
+    """com net org edu gov mil int info biz name pro mobi asia tel aero coop
+    dev app xyz cloud site online store tech space fun icu top club live life
+    world shop website blog digital network systems solutions cyou pw
+    htb thm local internal test lan corp home box vh intranet localdomain ovpn""".split()
+)
+
+
+def _plausible_tld(tld: str) -> bool:
+    """O ultimo rotulo parece um TLD real? (ccTLD de 2 letras ou gTLD/lab conhecido)."""
+    return len(tld) == 2 or tld in _COMMON_TLDS
+
 URL_RE = re.compile(r"\b(?:https?|wss?|ftp)://[^\s\"'`<>|;]+", re.IGNORECASE)
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 #: IPv6 cru (fora de URL): candidato amplo; validado por ipaddress p/ cortar
@@ -205,6 +223,8 @@ def _is_hostname(token: str) -> bool:
     suffix = token.rsplit(".", 1)[-1].lower()
     if suffix in NON_HOST_SUFFIXES:
         return False
+    if not _plausible_tld(suffix):
+        return False  # token de codigo (json.tool, os.path.dirname) nao e host
     return HOSTNAME_RE.fullmatch(token) is not None
 
 
@@ -222,6 +242,10 @@ def extract_targets(command: str) -> list[str]:
             host = netloc.split(":", 1)[0]
         else:
             host = netloc
+        # Host construido com variavel de shell (ex.: http://10.129.247.123${p}): corta
+        # no metachar e avalia o prefixo estatico (o IP in-scope); o resto, construido em
+        # runtime, cai na fronteira de rede do sandbox (a heuristica nao o resolve).
+        host = re.split(r"[$`{}]", host, maxsplit=1)[0]
         if host:
             # Host numerico (decimal/hex/octal) vira o IP canonico: fecha o bypass
             # de escopo por encoding (ex.: http://2852039166 = 169.254.169.254).
