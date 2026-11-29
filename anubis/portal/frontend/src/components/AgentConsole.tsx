@@ -339,6 +339,9 @@ function AgentGroup({ name, events }: { name: string; events: TranscriptEvent[] 
     const e = events[i];
     if (e.kind === "tool_output") continue; // consumido pelo call
     if (e.kind === "llm_usage") continue; // telemetria vai pro strip, nao polui o console
+    // Bookkeeping do grafo/coordenacao (add_tarefa, add_asset, create_agent, wait...):
+    // o resultado ja aparece no GRAFO e nas DESCOBERTAS. No console so poluia.
+    if (e.kind === "tool_call" && (e.tool === "graph_tools" || e.tool === "agents_graph")) continue;
     // Mural do time ([time] ...) e conversa de coordenacao: vai pra Sala dos agentes,
     // nao pro console (e nao e fala do operador).
     if (e.kind === "analyst" && (e.text ?? "").startsWith("[time] ")) continue;

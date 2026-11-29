@@ -57,6 +57,29 @@ def test_hostname_real_e_lab_ainda_extraidos() -> None:
     assert "api.target.io" in extract_targets("httpx api.target.io")
 
 
+def test_metodos_de_socket_em_script_nao_sao_host() -> None:
+    s = _scope(in_scope=["10.129.247.123"])
+    script = (
+        "python3 - <<'PY'\n"
+        "import socket\n"
+        "s = socket.socket()\n"
+        "s.settimeout(5); s.connect(('x', 80)); s.sendall(b'x'); s.recv(10); s.close()\n"
+        "except socket.timeout: pass\n"
+        "PY"
+    )
+    v = check_command(script, s)
+    assert v.allowed is True, v.offenders
+    for tok in ("s.close", "socket.socket", "socket.timeout", "s.connect", "s.recv"):
+        assert tok not in extract_targets(script)
+
+
+def test_colons_de_codigo_nao_sao_ipv6() -> None:
+    s = _scope(in_scope=["10.129.247.123"])
+    assert check_command("echo '=== :: ==='", s).allowed is True
+    assert extract_targets("printf '%s::%s' a b") == []
+    assert "2001:db8::1" in extract_targets("nc 2001:db8::1 80")  # IPv6 real continua alvo
+
+
 def test_url_para_dominio_fora_do_escopo_ainda_barra() -> None:
     s = _scope(in_scope=["10.129.247.123"])
     v = check_command("curl https://evil.com/x", s)

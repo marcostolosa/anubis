@@ -219,6 +219,13 @@ def _looks_like_path(command: str, start: int) -> bool:
     return i >= 0 and command[i] in PATH_PREFIXES
 
 
+def _looks_like_code(command: str, end: int) -> bool:
+    """Token seguido de ``(`` e uma chamada (``socket.socket(``, ``s.close()``) - e
+    codigo, nao host. Da liberdade para os agentes escreverem scripts/exploits sem o
+    gate confundir ``modulo.metodo`` com destino de rede."""
+    return end < len(command) and command[end] == "("
+
+
 def _is_hostname(token: str) -> bool:
     suffix = token.rsplit(".", 1)[-1].lower()
     if suffix in NON_HOST_SUFFIXES:
@@ -258,10 +265,14 @@ def extract_targets(command: str) -> list[str]:
 
     for match in IPV6_RE.finditer(command):
         token = match.group(0)
+        if not any(c in "0123456789abcdefABCDEF" for c in token):
+            continue  # so ':'/'::' - separador em codigo, nao um IPv6 (evita FP)
         try:
-            ipaddress.ip_address(token)  # valida: so IPv6 real entra
+            addr = ipaddress.ip_address(token)  # valida: so IPv6 real entra
         except ValueError:
             continue
+        if addr.is_unspecified:
+            continue  # '::' (unspecified): token de codigo, nao destino de rede
         found.append((match.start(), token.lower()))
 
     for match in HOSTNAME_RE.finditer(command):
@@ -270,6 +281,8 @@ def extract_targets(command: str) -> list[str]:
             continue
         if _looks_like_path(command, match.start()):
             continue
+        if _looks_like_code(command, match.end()):
+            continue  # modulo.metodo( ... ) - codigo, nao host
         found.append((match.start(), token.lower()))
 
     seen: set[str] = set()

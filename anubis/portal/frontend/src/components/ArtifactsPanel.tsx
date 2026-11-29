@@ -1,8 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
-import { Camera, Check, Copy, Network, X } from "lucide-react";
+import { Camera, Check, ChevronRight, Copy, Globe, Network, X } from "lucide-react";
 
 import { api, fetchArtifactBlobUrl } from "../api";
 import type { Artifacts, FlowDetail, FlowList, FlowSummary } from "../types";
+
+/** Host e path de uma URL (com fallback robusto se nao parsear). */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || "(sem host)";
+  } catch {
+    const m = url.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0];
+    return m || "(sem host)";
+  }
+}
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname || "/";
+  } catch {
+    const rest = url.replace(/^[a-z]+:\/\//i, "");
+    const slash = rest.indexOf("/");
+    return slash >= 0 ? rest.slice(slash).split(/[?#]/)[0] || "/" : "/";
+  }
+}
 
 function human(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -263,6 +282,16 @@ function RepeaterDrawer({
   );
 }
 
+function queryOf(url: string): string {
+  try {
+    return new URL(url).search;
+  } catch {
+    const i = url.indexOf("?");
+    return i >= 0 ? url.slice(i) : "";
+  }
+}
+
+/** Folha da arvore: uma request (metodo + status + query + tamanho). */
 function FlowRow({
   flow,
   clickable,
@@ -272,21 +301,106 @@ function FlowRow({
   clickable: boolean;
   onOpen: () => void;
 }) {
+  const q = queryOf(flow.url);
   return (
     <button
       type="button"
       disabled={!clickable}
       onClick={onOpen}
       title={flow.url}
-      className={`flex w-full items-center gap-2 border-b border-line/50 px-2.5 py-1.5 text-left font-mono text-[11px] last:border-0 ${
+      className={`flex w-full items-center gap-2 border-b border-line/40 py-1 pl-9 pr-2.5 text-left font-mono text-[11px] last:border-0 ${
         clickable ? "hover:bg-surface-raised" : "cursor-default"
       }`}
     >
       <span className={`w-12 shrink-0 font-semibold ${methodClass(flow.method)}`}>{flow.method}</span>
       <span className={`w-9 shrink-0 tabular-nums ${statusClass(flow.status)}`}>{flow.status ?? "—"}</span>
-      <span className="min-w-0 flex-1 truncate text-ink-muted">{flow.url}</span>
+      <span className="min-w-0 flex-1 truncate text-ink-faint">{q || "·"}</span>
       <span className="shrink-0 text-ink-faint">{human(flow.resp_len)}</span>
     </button>
+  );
+}
+
+/** Historico HTTP em arvore: dominio -> endpoint -> requests (em ordem cronologica). */
+function FlowTree({
+  flows,
+  clickable,
+  onOpen,
+}: {
+  flows: FlowSummary[];
+  clickable: boolean;
+  onOpen: (f: FlowSummary) => void;
+}) {
+  // Dominio aberto por padrao; endpoint colapsado (operador expande o que quiser).
+  const [closedHosts, setClosedHosts] = useState<Set<string>>(new Set());
+  const [openPaths, setOpenPaths] = useState<Set<string>>(new Set());
+
+  const groups = useMemo(() => {
+    const m = new Map<string, Map<string, FlowSummary[]>>();
+    for (const f of flows) {
+      const h = hostOf(f.url);
+      const p = pathOf(f.url);
+      if (!m.has(h)) m.set(h, new Map());
+      const pm = m.get(h)!;
+      if (!pm.has(p)) pm.set(p, []);
+      pm.get(p)!.push(f); // ordem cronologica (backend ja entrega assim)
+    }
+    return m;
+  }, [flows]);
+
+  const toggle = (set: Set<string>, key: string, setter: (s: Set<string>) => void) => {
+    const next = new Set(set);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setter(next);
+  };
+
+  return (
+    <div className="max-h-96 overflow-auto rounded-md border border-line bg-base/40">
+      {[...groups.entries()].map(([host, paths]) => {
+        const hostClosed = closedHosts.has(host);
+        const hostTotal = [...paths.values()].reduce((n, l) => n + l.length, 0);
+        return (
+          <div key={host} className="border-b border-line/60 last:border-0">
+            <button
+              type="button"
+              onClick={() => toggle(closedHosts, host, setClosedHosts)}
+              className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left hover:bg-surface-raised/50"
+            >
+              <ChevronRight className={`h-3 w-3 shrink-0 text-ink-faint transition ${hostClosed ? "" : "rotate-90"}`} />
+              <Globe className="h-3.5 w-3.5 shrink-0 text-cyan" />
+              <span className="min-w-0 flex-1 truncate font-mono text-[12px] font-semibold text-ink">{host}</span>
+              <span className="shrink-0 font-mono text-[10px] text-ink-faint">
+                {paths.size} endpoints · {hostTotal} reqs
+              </span>
+            </button>
+            {!hostClosed &&
+              [...paths.entries()].map(([path, list]) => {
+                const key = `${host}${path}`;
+                const open = openPaths.has(key);
+                return (
+                  <div key={key}>
+                    <button
+                      type="button"
+                      onClick={() => toggle(openPaths, key, setOpenPaths)}
+                      className="flex w-full items-center gap-1.5 py-1 pl-5 pr-2 text-left hover:bg-surface-raised/40"
+                    >
+                      <ChevronRight className={`h-3 w-3 shrink-0 text-ink-faint transition ${open ? "rotate-90" : ""}`} />
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink-muted">{path}</span>
+                      <span className="shrink-0 rounded-full bg-surface px-1.5 font-mono text-[10px] text-ink-faint">
+                        {list.length}
+                      </span>
+                    </button>
+                    {open &&
+                      list.map((f) => (
+                        <FlowRow key={f.index} flow={f} clickable={clickable} onOpen={() => onOpen(f)} />
+                      ))}
+                  </div>
+                );
+              })}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -325,8 +439,8 @@ export function ArtifactsPanel({ scanId, live }: { scanId: string; live: boolean
   const shots = data?.screenshots ?? [];
   const hasDetail = flows?.has_detail ?? false;
   const totalBytes = data?.flows.bytes ?? 0;
-  // Mais recentes no topo (o backend entrega em ordem cronologica).
-  const flowList = useMemo(() => [...(flows?.flows ?? [])].reverse(), [flows]);
+  // Ordem cronologica (como foram feitas); o backend ja entrega assim.
+  const flowList = useMemo(() => flows?.flows ?? [], [flows]);
 
   return (
     <section className="panel flex flex-col p-0">
@@ -372,11 +486,7 @@ export function ArtifactsPanel({ scanId, live }: { scanId: string; live: boolean
               Nenhuma requisicao capturada ainda pelo proxy de evidencia.
             </p>
           ) : (
-            <div className="max-h-80 overflow-auto rounded-md border border-line bg-base/40">
-              {flowList.map((f) => (
-                <FlowRow key={f.index} flow={f} clickable={hasDetail} onOpen={() => setOpenFlow(f)} />
-              ))}
-            </div>
+            <FlowTree flows={flowList} clickable={hasDetail} onOpen={setOpenFlow} />
           )}
           {!hasDetail && flowList.length > 0 && (
             <p className="mt-1 px-1 text-[10px] text-ink-faint">
