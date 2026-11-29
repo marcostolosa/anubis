@@ -80,6 +80,14 @@ def test_colons_de_codigo_nao_sao_ipv6() -> None:
     assert "2001:db8::1" in extract_targets("nc 2001:db8::1 80")  # IPv6 real continua alvo
 
 
+def test_placeholder_dotless_em_url_nao_e_host() -> None:
+    s = _scope(in_scope=["10.129.247.123"])
+    for cmd in ("curl http://ATACANTE/x", "ffuf -u http://FUZZ/p", "curl http://TARGET/"):
+        v = check_command(cmd, s)
+        assert v.allowed is True, (cmd, v.offenders)
+    assert extract_targets("curl http://ATACANTE/x") == []
+
+
 def test_url_para_dominio_fora_do_escopo_ainda_barra() -> None:
     s = _scope(in_scope=["10.129.247.123"])
     v = check_command("curl https://evil.com/x", s)

@@ -34,6 +34,7 @@ def graph_tools(
     relation: str = "related",
     role: str = "recon",
     objective: str = "",
+    task: str = "",
     tarefa_id: str = "",
     summary: str = "",
     outcome: str = "inconclusive",
@@ -61,9 +62,14 @@ def graph_tools(
         edge = store.add_edge(source, target, relation)
         return f"[graph_tools] edge {edge.source} -{edge.relation}-> {edge.target}"
     if op == "add_tarefa":
-        if not objective:
-            return "[graph_tools] add_tarefa exige 'objective'."
-        tarefa = store.add_tarefa(role, objective, target=target)
+        # Robusto a confusao de parametro: o objetivo pode vir em objective/task/
+        # summary. Se faltar de vez, DERIVA do papel+alvo em vez de recusar e deixar
+        # o master em loop (o scan nao pode travar so porque faltou um campo).
+        obj = (objective or task or summary).strip()
+        tgt = (target or value).strip()
+        if not obj:
+            obj = f"{role}: enumerar e testar {tgt or store.graph.target or 'o alvo'}"
+        tarefa = store.add_tarefa(role, obj, target=tgt)
         return f"[graph_tools] tarefa {tarefa.id} [{tarefa.role}] {tarefa.objective}"
     if op == "record_result":
         attempt = store.record_attempt(

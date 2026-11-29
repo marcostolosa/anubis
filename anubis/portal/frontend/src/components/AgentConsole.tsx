@@ -422,9 +422,11 @@ export function AgentConsole({
   const [draft, setDraft] = useState("");
   const [target, setTarget] = useState("master");
   const [notice, setNotice] = useState<string | null>(null);
+  const [following, setFollowing] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
 
+  // Auto-scroll: enquanto o operador esta no fim (seguindo), acompanha o output novo.
   useEffect(() => {
     const el = scrollRef.current;
     if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
@@ -433,7 +435,17 @@ export function AgentConsole({
   function onScroll() {
     const el = scrollRef.current;
     if (!el) return;
-    pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    // Se rolou pra cima, para de seguir (e mostra o botao); se voltou ao fim, segue.
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    pinnedRef.current = atBottom;
+    setFollowing(atBottom);
+  }
+
+  function resumeFollow() {
+    const el = scrollRef.current;
+    pinnedRef.current = true;
+    setFollowing(true);
+    if (el) el.scrollTop = el.scrollHeight;
   }
 
   // Ao clicar num agente no grafo, mira a mensagem nele por padrao.
@@ -488,6 +500,7 @@ export function AgentConsole({
         </div>
       </header>
 
+      <div className="relative min-w-0">
       <div
         ref={scrollRef}
         onScroll={onScroll}
@@ -505,6 +518,16 @@ export function AgentConsole({
           </p>
         ) : (
           shown.map((g) => <AgentGroup key={g.name} name={g.name} events={g.events} />)
+        )}
+      </div>
+        {!following && (
+          <button
+            type="button"
+            onClick={resumeFollow}
+            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-gold/40 bg-surface/95 px-3 py-1 text-[11px] font-medium text-gold shadow-panel backdrop-blur transition hover:bg-gold/10"
+          >
+            <ChevronRight className="h-3 w-3 rotate-90" /> seguir o output
+          </button>
         )}
       </div>
 

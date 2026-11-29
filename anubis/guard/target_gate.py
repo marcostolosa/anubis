@@ -256,7 +256,13 @@ def extract_targets(command: str) -> list[str]:
         if host:
             # Host numerico (decimal/hex/octal) vira o IP canonico: fecha o bypass
             # de escopo por encoding (ex.: http://2852039166 = 169.254.169.254).
-            found.append((match.start(), (canonical_ip(host) or host).lower()))
+            canon = canonical_ip(host)
+            # Host de URL sem ponto e que nao e IP (http://ATACANTE, http://FUZZ,
+            # http://TARGET): placeholder/nome nao-qualificado, nao um destino real.
+            # Fica a cargo da fronteira de rede do sandbox; o gate nao adivinha.
+            if canon is None and "." not in host:
+                continue
+            found.append((match.start(), (canon or host).lower()))
 
     for match in IPV4_RE.finditer(command):
         if _looks_like_path(command, match.start()):

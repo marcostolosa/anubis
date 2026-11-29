@@ -29,6 +29,7 @@ def agents_graph(
     *,
     role: str = "recon",
     task: str = "",
+    objective: str = "",
     name: str = "",
     message: str = "",
     names: list[str] | None = None,
@@ -46,8 +47,9 @@ def agents_graph(
     if op == "create_agent":
         if ctx.agent_name != "orchestrator":
             return "[agents_graph] apenas o orchestrator pode criar agentes."
-        if not task:
-            return "[agents_graph] create_agent exige 'task'."
+        # Robusto a confusao de parametro (task/objective/summary): nunca trava o
+        # despacho por falta de um campo; se faltar de vez, deriva do papel.
+        task = (task or objective or summary).strip() or f"{role}: enumerar e testar o alvo"
         try:
             agent_name = runtime.create_agent(role, task, name or None, skills=skills)
         except ValueError as exc:

@@ -439,8 +439,12 @@ export function ArtifactsPanel({ scanId, live }: { scanId: string; live: boolean
   const shots = data?.screenshots ?? [];
   const hasDetail = flows?.has_detail ?? false;
   const totalBytes = data?.flows.bytes ?? 0;
+  // So respostas 2xx-3xx (sucesso + redirect); 4xx/5xx sao ruido no recon.
   // Ordem cronologica (como foram feitas); o backend ja entrega assim.
-  const flowList = useMemo(() => flows?.flows ?? [], [flows]);
+  const flowList = useMemo(
+    () => (flows?.flows ?? []).filter((f) => f.status != null && f.status >= 200 && f.status < 400),
+    [flows],
+  );
 
   return (
     <section className="panel flex flex-col p-0">
@@ -478,6 +482,7 @@ export function ArtifactsPanel({ scanId, live }: { scanId: string; live: boolean
           <div className="mb-1.5 flex items-center gap-2">
             <Network className="h-3.5 w-3.5 text-cyan" />
             <p className="label">Historico HTTP</p>
+            <span className="chip font-mono text-[9px] text-ink-faint">2xx-3xx</span>
             <span className="font-mono text-[10px] text-ink-faint">{human(totalBytes)}</span>
           </div>
 
