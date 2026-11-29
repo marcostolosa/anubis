@@ -137,7 +137,13 @@ CONFIRM_RULES: tuple[Rule, ...] = (
     # Shell reverso.
     Rule(MatchType.REGEX, r"\bnc\b[^|&;]*\s-e\b", Decision.CONFIRM, Decider.SYSTEM,
          "reverse shell (nc -e) exige aprovacao"),
-    Rule(MatchType.REGEX, r"/dev/tcp/", Decision.CONFIRM, Decider.SYSTEM,
+    # Reverse shell REAL via /dev/tcp: redireciona a E/S de um shell para o socket
+    # (">& /dev/tcp", "/dev/tcp/h/p 0>&1", "bash -i ... /dev/tcp"). NAO casa uma simples
+    # checagem de porta (echo > /dev/tcp/h/p, cat < /dev/tcp/h/p, exec 3<>/dev/tcp), que
+    # e recon de conectividade legitimo no alvo in-scope.
+    Rule(MatchType.REGEX,
+         r">&\s*/dev/(tcp|udp)/|/dev/(tcp|udp)/\S+\s+\d*>&\d|(bash|sh)\s+-[a-z]*i\b[^|;]*/dev/(tcp|udp)/",
+         Decision.CONFIRM, Decider.SYSTEM,
          "reverse shell (/dev/tcp) exige aprovacao"),
     Rule(MatchType.REGEX, r"\bbash\b\s+-[a-z]*i", Decision.CONFIRM, Decider.SYSTEM,
          "shell interativo/reverso exige aprovacao"),
