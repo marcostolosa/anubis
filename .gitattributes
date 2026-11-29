@@ -1,0 +1,6 @@
+# Scripts de shell SEMPRE com LF: um shebang com CRLF faz o container do sandbox
+# morrer ("exec /bin/sh\r: no such file or directory"). Vale para qualquer checkout
+# (inclusive Windows). Dockerfiles e scripts de container tambem.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.jinja text eol=lf

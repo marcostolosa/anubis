@@ -343,8 +343,12 @@ RUN git clone --depth 1 https://github.com/HideMeBr/SambaTu /usr/share/wordlists
       && rm -rf /usr/share/wordlists/sambatu/.git || echo "AVISO: SambaTu nao clonado"
 
 # Boot: atualiza templates do nuclei em segundo plano a cada start.
+# ``sed`` tira CR do shebang: se o script for copiado com line-ending CRLF (checkout
+# no Windows), o kernel tenta exec ``/bin/sh\r`` e o container morre com
+# "no such file or directory". Normaliza para LF antes de tornar executavel.
 COPY update-intel.sh /usr/local/bin/anubis-update-intel
-RUN chmod +x /usr/local/bin/anubis-update-intel
+RUN sed -i 's/\r$//' /usr/local/bin/anubis-update-intel \
+    && chmod +x /usr/local/bin/anubis-update-intel
 
 WORKDIR /work
 ENTRYPOINT ["/usr/local/bin/anubis-update-intel"]
