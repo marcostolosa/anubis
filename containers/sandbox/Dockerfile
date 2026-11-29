@@ -141,7 +141,7 @@ RUN set -eux; \
     printf 'Types: deb\nURIs: mirror+file:/etc/apt/anubis-mirrors.txt\nSuites: noble noble-updates noble-backports noble-security\nComponents: main restricted universe multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' > /etc/apt/sources.list.d/ubuntu.sources
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl wget vim git jq ripgrep unzip xz-utils gnupg \
-      dnsutils whois netcat-openbsd iputils-ping net-tools telnet \
+      dnsutils whois netcat-openbsd iputils-ping net-tools telnet iptables \
       nmap masscan ncat ndiff nikto sqlmap dirsearch wapiti whatweb wafw00f arjun \
       hydra medusa ncrack hashcat john \
       smbclient ldap-utils krb5-user \

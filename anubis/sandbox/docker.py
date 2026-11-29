@@ -21,8 +21,38 @@ logger = logging.getLogger(__name__)
 
 #: Proxy de evidencia in-sandbox: diretorio, porta e caminho da CA do mitmproxy.
 _PROXY_DIR = "/work/.anubis-proxy"
-_PROXY_PORT = 8080
+_PROXY_PORT = 8080           # modo regular (clientes que honram HTTP_PROXY)
+_PROXY_TPORT = 8899          # modo transparent (trafego redirecionado via iptables)
+_PROXY_USER = "anubismitm"   # usuario dedicado do proxy (p/ excluir seu trafego do REDIRECT)
 _PROXY_CA = f"{_PROXY_DIR}/mitm/mitmproxy-ca-cert.pem"
+
+#: Portas web cujo trafego de SAIDA e redirecionado para o proxy transparente. Cobre
+#: HTTP/HTTPS comuns + portas de app frequentes (inclui 8081, visto em alvos reais).
+#: NAO inclui 8080/8899 (portas do proprio proxy) nem portas nao-web (nmap/nc seguem
+#: diretos, sem passar pelo proxy que so fala HTTP).
+_WEB_PORTS: tuple[int, ...] = (
+    80, 443, 591, 3000, 5000, 5001, 8000, 8008, 8081, 8088,
+    8443, 8888, 9000, 9090, 9200, 9443,
+)
+
+
+def _transparent_capture_rules(mituid: str, tport: int, web_ports: tuple[int, ...]) -> list[str]:
+    """Regras iptables (nat/OUTPUT) que redirecionam as portas web para o proxy
+    transparente. O trafego do PROPRIO proxy (``mituid``) e o loopback saem via RETURN
+    (sem loop/duplo-proxy); as tools (root) caem no REDIRECT e viram flow capturado."""
+    rules = [
+        "iptables -t nat -N ANUBIS_CAP 2>/dev/null || iptables -t nat -F ANUBIS_CAP",
+        "iptables -t nat -C OUTPUT -p tcp -j ANUBIS_CAP 2>/dev/null "
+        "|| iptables -t nat -A OUTPUT -p tcp -j ANUBIS_CAP",
+        f"iptables -t nat -A ANUBIS_CAP -m owner --uid-owner {mituid} -j RETURN",
+        "iptables -t nat -A ANUBIS_CAP -o lo -j RETURN",
+        "iptables -t nat -A ANUBIS_CAP -d 127.0.0.1/8 -j RETURN",
+    ]
+    rules += [
+        f"iptables -t nat -A ANUBIS_CAP -p tcp --dport {wp} -j REDIRECT --to-ports {tport}"
+        for wp in web_ports
+    ]
+    return rules
 
 
 class SandboxError(RuntimeError):
@@ -128,35 +158,77 @@ class Sandbox:
         return environment, {}
 
     def _start_evidence_proxy(self) -> None:
-        """Sobe o mitmdump DENTRO do sandbox (127.0.0.1:8080), capturando todo o
-        trafego. Rodar no sandbox resolve os vhosts do /etc/hosts (sem o 502 do
-        proxy no portal). Confia a CA no trust store do sistema. Best-effort."""
+        """Sobe o mitmdump DENTRO do sandbox, capturando todo o trafego para flows.
+
+        Dois modos no mesmo processo: REGULAR (porta 8080, pros clientes que honram
+        HTTP_PROXY - curl/requests) e TRANSPARENT (porta 8899), com iptables redirecionando
+        as portas web de saida para ele. O transparent fecha o furo das ferramentas que
+        IGNORAM a env (httpx/nuclei/katana/ffuf/feroxbuster) - o trafego do alvo era
+        perdido porque so o OSINT (proxy-aware) virava flow. Rodar no sandbox resolve os
+        vhosts do /etc/hosts. Best-effort: se o modo duplo/iptables falhar, cai no proxy
+        regular de hoje (sem regressao)."""
         from anubis.proxy.recorder import _FLOWLOG_ADDON
 
         try:
             if _FLOWLOG_ADDON.is_file():
                 self.copy_in(_FLOWLOG_ADDON.read_bytes(), f"{_PROXY_DIR}/flowlog.py")
-            self.exec(f"mkdir -p {_PROXY_DIR}/mitm", timeout=30)
-            cmd = (
-                f"ANUBIS_FLOWLOG={_PROXY_DIR}/flows.jsonl exec mitmdump "
-                f"--listen-host 127.0.0.1 --listen-port {_PROXY_PORT} "
-                f"--set confdir={_PROXY_DIR}/mitm "
-                f"--save-stream-file {_PROXY_DIR}/flows.mitm "
-                f"-s {_PROXY_DIR}/flowlog.py --quiet"
+            # Usuario dedicado do proxy: permite excluir o trafego do PROPRIO proxy do
+            # REDIRECT (via -m owner) sem excluir as tools (que rodam como root).
+            self.exec(
+                f"id -u {_PROXY_USER} >/dev/null 2>&1 || "
+                f"useradd -r -s /usr/sbin/nologin {_PROXY_USER} 2>/dev/null || true",
+                timeout=30,
             )
-            # detach: roda em background no container, sem bloquear o scan.
-            self._container.exec_run(["sh", "-c", cmd], detach=True)
-            # Espera a CA ser gerada (= proxy pronto); depois confia no trust store.
-            for _ in range(20):
-                check = self.exec(f"test -f {_PROXY_CA} && echo ok", timeout=15)
-                if "ok" in check.stdout:
-                    break
-                time.sleep(0.5)
+            self.exec(
+                f"mkdir -p {_PROXY_DIR}/mitm && "
+                f"(chown -R {_PROXY_USER} {_PROXY_DIR} 2>/dev/null || chmod -R 777 {_PROXY_DIR})",
+                timeout=30,
+            )
+            uid = self.exec(f"id -u {_PROXY_USER} 2>/dev/null", timeout=15).stdout.strip()
+
+            def _mitm(mode_args: str, as_user: str | None) -> None:
+                cmd = (
+                    f"ANUBIS_FLOWLOG={_PROXY_DIR}/flows.jsonl exec mitmdump {mode_args} "
+                    f"--set confdir={_PROXY_DIR}/mitm "
+                    f"--save-stream-file {_PROXY_DIR}/flows.mitm "
+                    f"-s {_PROXY_DIR}/flowlog.py --quiet"
+                )
+                kwargs: dict[str, Any] = {"detach": True}
+                if as_user:
+                    kwargs["user"] = as_user
+                self._container.exec_run(["sh", "-c", cmd], **kwargs)
+
+            def _ca_ready() -> bool:
+                for _ in range(20):
+                    if "ok" in self.exec(f"test -f {_PROXY_CA} && echo ok", timeout=15).stdout:
+                        return True
+                    time.sleep(0.5)
+                return False
+
+            # 1) tenta o modo DUPLO (regular + transparent) rodando como o usuario dedicado.
+            proxy_user = _PROXY_USER if uid else None
+            transparent = bool(uid)
+            _mitm(
+                f"--mode regular@{_PROXY_PORT} --mode transparent@{_PROXY_TPORT}",
+                proxy_user,
+            )
+            if not _ca_ready():
+                # Fallback (mitmproxy sem modo duplo/transparent): so o regular, como hoje.
+                transparent = False
+                _mitm(f"--mode regular@{_PROXY_PORT}", proxy_user)
+                _ca_ready()
+
+            # Confia a CA no trust store do sistema (alem das envs *_CA_BUNDLE).
             self.exec(
                 f"cp {_PROXY_CA} /usr/local/share/ca-certificates/anubis-mitm.crt "
                 "&& update-ca-certificates >/dev/null 2>&1 || true",
                 timeout=60,
             )
+            # 2) captura TRANSPARENTE: redireciona as portas web pro proxy. Sem isso, so
+            # clientes que honram HTTP_PROXY viram flow. iptables ja disponivel (NET_ADMIN).
+            if transparent and uid:
+                rules = _transparent_capture_rules(uid, _PROXY_TPORT, _WEB_PORTS)
+                self.exec(" ; ".join(rules), timeout=60)
         except Exception as exc:  # noqa: BLE001 - best-effort; nao derruba o scan
             logger.debug("falha ao subir o proxy de evidencia in-sandbox: %s", type(exc).__name__)
 

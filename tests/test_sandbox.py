@@ -8,7 +8,30 @@ from types import SimpleNamespace
 import pytest
 
 from anubis.config.settings import SandboxSettings
-from anubis.sandbox.docker import Sandbox, SandboxError
+from anubis.sandbox.docker import (
+    _PROXY_TPORT,
+    _WEB_PORTS,
+    Sandbox,
+    SandboxError,
+    _transparent_capture_rules,
+)
+
+
+def test_transparent_capture_rules_exclui_proxy_e_redireciona_portas_web() -> None:
+    rules = _transparent_capture_rules("997", _PROXY_TPORT, _WEB_PORTS)
+    joined = "\n".join(rules)
+    # o trafego do PROPRIO proxy sai via RETURN (sem loop) e vem ANTES dos REDIRECT.
+    assert "--uid-owner 997 -j RETURN" in joined
+    assert "127.0.0.1/8 -j RETURN" in joined
+    ret = next(i for i, r in enumerate(rules) if "--uid-owner 997" in r)
+    red = next(i for i, r in enumerate(rules) if "REDIRECT" in r)
+    assert ret < red  # RETURN do proxy precede os REDIRECT
+    # toda porta web vira um REDIRECT para a porta do proxy transparente.
+    for wp in _WEB_PORTS:
+        assert f"--dport {wp} -j REDIRECT --to-ports {_PROXY_TPORT}" in joined
+    # 80/443 (web) redirecionadas; 22/8080/8899 (nao-web / proprio proxy) nunca.
+    assert 80 in _WEB_PORTS and 443 in _WEB_PORTS
+    assert 22 not in _WEB_PORTS and 8080 not in _WEB_PORTS and _PROXY_TPORT not in _WEB_PORTS
 
 
 class _NotFound(Exception):
