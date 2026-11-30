@@ -3,10 +3,13 @@ import {
   AlertTriangle,
   Bot,
   Brain,
+  Camera,
   ChevronRight,
   CircleCheck,
   Crosshair,
+  FileText,
   Flag,
+  Globe,
   MessageSquare,
   Pause,
   ShieldHalf,
@@ -32,6 +35,10 @@ const TOOL_META: Record<string, { icon: Icon; color: string; label: string }> = 
   load_skill: { icon: Wrench, color: "text-emerald-400", label: "Skill" },
   finish: { icon: Flag, color: "text-ok", label: "Conclusão" },
   agent_finish: { icon: Flag, color: "text-cyan-400", label: "Agente concluiu" },
+  proxy_flows: { icon: Globe, color: "text-cyan-400", label: "Tráfego HTTP (proxy)" },
+  screenshot: { icon: Camera, color: "text-amber-400", label: "Screenshot" },
+  read_output: { icon: FileText, color: "text-ink-muted", label: "Ler saída" },
+  ask_operator: { icon: MessageSquare, color: "text-gold", label: "Pergunta ao operador" },
 };
 const TOOL_FALLBACK = { icon: Wrench, color: "text-ink-faint", label: "Ferramenta" };
 
