@@ -507,6 +507,7 @@ export function ArtifactsPanel({
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [onlyTarget, setOnlyTarget] = useState(false);
+  const [shotPage, setShotPage] = useState(0);
   const targetHost = useMemo(() => hostOf(target), [target]);
 
   // O-008: falha de atualizacao vira indicador (nao silencio), mantem o ultimo
@@ -535,6 +536,12 @@ export function ArtifactsPanel({
   }, [scanId, live]);
 
   const shots = data?.screenshots ?? [];
+  // Paginacao dos prints: no maximo 5 fileiras (4 colunas = 20 por pagina) para nao
+  // poluir a tela; o resto vai pras proximas paginas. O lightbox ainda navega por TODOS.
+  const SHOTS_PER_PAGE = 20;
+  const shotPages = Math.max(1, Math.ceil(shots.length / SHOTS_PER_PAGE));
+  const curShotPage = Math.min(shotPage, shotPages - 1);
+  const pagedShots = shots.slice(curShotPage * SHOTS_PER_PAGE, (curShotPage + 1) * SHOTS_PER_PAGE);
   const hasDetail = flows?.has_detail ?? false;
   const totalBytes = data?.flows.bytes ?? 0;
   // So respostas 2xx-3xx (sucesso + redirect); 4xx/5xx sao ruido no recon. Depois
@@ -572,11 +579,38 @@ export function ArtifactsPanel({
               Nenhum print ainda. Aparecem aqui quando um agente captura evidencia de um finding.
             </p>
           ) : (
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-              {shots.map((s) => (
-                <Thumb key={s.name} scanId={scanId} name={s.name} onOpen={() => setLightbox(s.name)} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+                {pagedShots.map((s) => (
+                  <Thumb key={s.name} scanId={scanId} name={s.name} onOpen={() => setLightbox(s.name)} />
+                ))}
+              </div>
+              {shotPages > 1 && (
+                <div className="mt-2 flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShotPage(Math.max(0, curShotPage - 1))}
+                    disabled={curShotPage === 0}
+                    className="btn-quiet rounded-full p-1 disabled:opacity-30"
+                    aria-label="Prints anteriores"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="font-mono text-[11px] text-ink-faint">
+                    {curShotPage + 1} / {shotPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShotPage(Math.min(shotPages - 1, curShotPage + 1))}
+                    disabled={curShotPage >= shotPages - 1}
+                    className="btn-quiet rounded-full p-1 disabled:opacity-30"
+                    aria-label="Proximos prints"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
 

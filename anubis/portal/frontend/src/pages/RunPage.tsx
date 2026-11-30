@@ -108,7 +108,15 @@ const ROLE_RANK: Record<string, number> = {
 };
 
 function KillChainStepper({ agents, live }: { agents: GraphNode[]; live: boolean }) {
-  const rank = agents.reduce((mx, a) => Math.max(mx, ROLE_RANK[a.role ?? ""] ?? -1), -1);
+  // So agentes que REALMENTE avancaram a fase contam: rodando ou concluidos. Um
+  // agente que FALHOU (ex.: reporter que encerrou sem agent_finish) ou que ainda
+  // esta pendente NAO empurra a kill chain - senao a tela mostra "triagem" sem o
+  // objetivo ter sido atingido.
+  const ACTIVE = new Set(["running", "done"]);
+  const rank = agents.reduce(
+    (mx, a) => (ACTIVE.has(a.status) ? Math.max(mx, ROLE_RANK[a.role ?? ""] ?? -1) : mx),
+    -1,
+  );
   return (
     <div className="mt-3 flex items-center gap-1.5 text-[11px]">
       <span className="label mr-1">Kill chain</span>
@@ -504,6 +512,10 @@ export function RunPage() {
   const agents = graph?.nodes.filter((n) => n.kind === "agent") ?? [];
   const sorted = [...findings].sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity]);
   const isLive = !TERMINAL.has(scan.status);
+  // Turnos AO VIVO: scan.turns so e persistido no fim do run (fica 0 durante). Cada
+  // chamada ao modelo emite um "llm_usage", entao contamos esses eventos como turnos
+  // em tempo real; cai para scan.turns se ainda nao houver eventos.
+  const liveTurns = events.filter((e) => e.kind === "llm_usage").length || scan.turns;
   // O-011: em single-agent / inicio ainda nao ha nos de agente no grafo; o
   // orquestrador conta como ativo para o strip nao mostrar "0 ativos" num run vivo.
   const runningAgents = agents.filter((a) => a.status === "running").length;
@@ -542,7 +554,7 @@ export function RunPage() {
         <StripMetric n={ag.concluidos} label="concluídos" cls="text-ok" dot="bg-ok" />
         <StripMetric n={ag.falhos} label="falhos" cls="text-sev-critical" dot="bg-sev-critical" />
         <StripMetric n={findings.length || scan.finding_count} label="findings" cls="text-gold" dot="bg-gold" />
-        <StripMetric n={scan.turns} label="turnos" cls="text-ink" dot="bg-ink-faint" />
+        <StripMetric n={liveTurns} label="turnos" cls="text-ink" dot="bg-ink-faint" />
         {scan.tokens_in + scan.tokens_out > 0 && (
           <span
             className="chip text-ink"

@@ -159,8 +159,9 @@ def run_agent_loop(
         if new_msgs:
             if inbox is None:
                 inbox = []
-            for msg in new_msgs:
-                sink.emit("analyst", text=msg)
+            # NAO re-ecoar: o portal (service.send_message) ja gravou a mensagem do
+            # operador no transcript na hora do envio. Emitir aqui de novo duplicaria
+            # a fala no console/sala. So drenamos para o contexto do agente.
             inbox.extend(new_msgs)
 
     # Meta como criterio DURO (so o master): contadores da insistencia no objetivo e
@@ -294,8 +295,7 @@ def run_agent_loop(
             break  # lixeira/parada durante o standby
         if inbox is None:
             inbox = []
-        for msg in resumed:
-            sink.emit("analyst", text=msg)
+        # Idem: o portal ja ecoou a mensagem que tirou o master do standby; nao duplicar.
         inbox.extend(resumed)
 
     return turns
