@@ -93,6 +93,9 @@ def test_push_com_template_usa_fromtemplate_com_fallback(monkeypatch: pytest.Mon
         calls.append(f"{request.method} {path}")
         if path == "/api/v1/pentestprojects/":
             return httpx.Response(201, json={"id": "p1"})
+        if path == "/api/v1/pentestprojects/p1/findings/" and request.method == "GET":
+            # Projeto recem-criado: sem findings ainda (dedupe le isto).
+            return httpx.Response(200, json={"results": [], "next": None})
         if path == "/api/v1/pentestprojects/p1/findings/fromtemplate/":
             return httpx.Response(201, json={"id": "f1"})
         if path == "/api/v1/pentestprojects/p1/findings/f1/":
@@ -105,3 +108,47 @@ def test_push_com_template_usa_fromtemplate_com_fallback(monkeypatch: pytest.Mon
     assert url == f"{BASE}/projects/p1/"
     assert "POST /api/v1/pentestprojects/p1/findings/fromtemplate/" in calls
     assert "PATCH /api/v1/pentestprojects/p1/findings/f1/" in calls
+
+
+def test_push_findings_dedupe_pula_existentes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reenvio ao mesmo projeto nao duplica: findings com external_id ja la sao pulados."""
+    from anubis.graph.models import Finding, Severity
+
+    posted: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/v1/pentestprojects/p1/findings/" and request.method == "GET":
+            return httpx.Response(
+                200, json={"next": None, "results": [{"id": "x", "data": {"external_id": "F-1"}}]}
+            )
+        if path == "/api/v1/pentestprojects/p1/findings/" and request.method == "POST":
+            posted.append(str(request.url))
+            return httpx.Response(201, json={"id": "new"})
+        return httpx.Response(404, json={})
+
+    _mock_httpx(monkeypatch, handler)
+    client = sc.SysReptorClient(BASE, "tok", "design-x")  # sem template -> POST direto
+    findings = [
+        Finding(id="F-1", title="ja enviado", severity=Severity.LOW),
+        Finding(id="F-2", title="novo", severity=Severity.HIGH),
+    ]
+    sent = client.push_findings("p1", findings)
+    assert sent == 1  # so o F-2 e criado; o F-1 ja existia
+    assert len(posted) == 1
+
+
+def test_project_name_usa_engajamento_e_cliente() -> None:
+    from anubis.portal.models import Engagement, RoE, ScanRun
+    from anubis.portal.service import _sysreptor_project_name
+
+    eng = Engagement(
+        name="Q4 Web App", roe=RoE(client="ACME Corp"), created_by="u1"
+    )
+    scan = ScanRun(engagement_id=eng.id, target="10.0.0.1", created_by="u1")
+    assert _sysreptor_project_name(eng, scan) == "Q4 Web App - ACME Corp (10.0.0.1)"
+    # Sem cliente: so engajamento + alvo.
+    eng2 = Engagement(name="Interno", roe=RoE(), created_by="u1")
+    assert _sysreptor_project_name(eng2, scan) == "Interno (10.0.0.1)"
+    # Engajamento ausente: fallback antigo.
+    assert _sysreptor_project_name(None, scan) == f"ANUBIS - 10.0.0.1 ({scan.id})"

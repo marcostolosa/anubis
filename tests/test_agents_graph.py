@@ -271,3 +271,19 @@ def test_worker_sem_agent_finish_marca_tarefa_failed(
     # um Attempt inconclusive foi registrado (nao superestima cobertura)
     assert len(store.graph.attempts) == 1
     assert store.graph.attempts[0].outcome is AttemptOutcome.INCONCLUSIVE
+
+
+def test_clean_agent_name_rejeita_placeholder() -> None:
+    from anubis.core.orchestration import _clean_agent_name
+
+    for junk in ["placeholder", "  Placeholder ", "<name>", "'agent'", "NAME", "", None]:
+        assert _clean_agent_name(junk) == ""
+    assert _clean_agent_name("recon-web-8081") == "recon-web-8081"
+    assert _clean_agent_name("  exploit-sqli ") == "exploit-sqli"
+
+
+def test_create_agent_ignora_nome_placeholder(_runtime) -> None:
+    runtime, _store, _root_ctx = _runtime
+    name = runtime.create_agent("recon", "enumerar", name="placeholder")
+    assert name != "placeholder"
+    assert name.startswith("recon-")

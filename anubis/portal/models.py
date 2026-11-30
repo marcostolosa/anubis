@@ -171,6 +171,10 @@ class ScanRun(BaseModel):
     cached_tokens: int = 0
     cost_usd: float = 0.0
     run_dir: str | None = None
+    #: SysReptor: um projeto por scan. Gravados no 1o envio para o reenvio ser
+    #: idempotente (reusa o projeto e so manda o delta de findings, nunca duplica).
+    sysreptor_project_id: str | None = None
+    sysreptor_url: str | None = None
     created_by: str
     created_at: datetime = Field(default_factory=_now)
     started_at: datetime | None = None

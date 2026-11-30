@@ -278,19 +278,34 @@ class ScanService:
         return assets, notes
 
     def push_to_sysreptor(self, scan: ScanRun) -> tuple[str, int]:
-        """Cria um projeto no SysReptor (design configurado) e sobe os findings."""
+        """Cria/reusa um projeto no SysReptor e sobe os findings do scan.
+
+        Idempotente: um projeto por scan. O nome vem do ENGAJAMENTO + CLIENTE (nunca
+        generico); o ``project_id`` fica gravado no scan, entao reenviar reusa o mesmo
+        projeto e sobe so o delta de findings - nunca duplica projeto nem finding.
+        """
         from anubis.report.sysreptor_client import SysReptorClient
 
         cfg = self._store.get_sysreptor_config()
         if cfg is None or not cfg.configured:
             raise RuntimeError("SysReptor nao configurado")
-        findings = self.load_findings(scan)
+        findings = list(self.load_findings(scan))
         client = SysReptorClient(
             cfg.base_url, cfg.token, cfg.design_id, cfg.finding_template_id
         )
-        name = f"ANUBIS - {scan.target} ({scan.id})"
-        url = client.push(name, findings)
-        return url, len(findings)
+        # Reenvio: projeto ja existe -> so manda o delta, sem recriar nada.
+        if scan.sysreptor_project_id:
+            sent = client.push_findings(scan.sysreptor_project_id, findings)
+            return client.project_url(scan.sysreptor_project_id), sent
+        # 1o envio: cria o projeto nomeado pelo engajamento + cliente.
+        eng = self._store.get_engagement(scan.engagement_id)
+        name = _sysreptor_project_name(eng, scan)
+        project_id = client.create_project(name)
+        sent = client.push_findings(project_id, findings)
+        scan.sysreptor_project_id = project_id
+        scan.sysreptor_url = client.project_url(project_id)
+        self._store.save_scan(scan)
+        return scan.sysreptor_url, sent
 
     def request_interrupt(self, scan: ScanRun) -> None:
         """Pede a parada do scan entre turnos (o motor checa ``control.json``)."""
@@ -377,3 +392,17 @@ class ScanService:
         if path.is_file() and (path == evidence or evidence in path.parents):
             return path
         return None
+
+
+def _sysreptor_project_name(engagement: Engagement | None, scan: ScanRun) -> str:
+    """Nome do projeto no SysReptor: ENGAJAMENTO + CLIENTE (nunca generico).
+
+    Cai para alvo/id do scan so quando o engajamento sumiu (dado faltando).
+    """
+    if engagement is not None:
+        base = (engagement.name or "").strip() or scan.target
+        client = (engagement.roe.client or "").strip()
+        if client:
+            return f"{base} - {client} ({scan.target})"
+        return f"{base} ({scan.target})"
+    return f"ANUBIS - {scan.target} ({scan.id})"

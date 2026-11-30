@@ -669,8 +669,11 @@ export function AgentGraph({
         </g>
       </svg>
 
-      {/* Controles (fit + expandir + nova tarefa). */}
-      <div className={`absolute top-4 z-10 flex gap-1 ${selected ? "left-4" : "right-4"}`}>
+      {/* Controles (fit + expandir + nova tarefa). Quando um no esta selecionado o
+          painel de detalhe (w-72) abre a direita: deslocamos os controles para a
+          esquerda DELE (ainda no topo-direita), nunca para left-4 - la fica o badge
+          "ao vivo"/nos do pai, que os controles cobriam. */}
+      <div className={`absolute top-4 z-20 flex gap-1 ${selected ? "right-[19.5rem]" : "right-4"}`}>
         <button onClick={resetFit} title="Ajustar à tela (e soltar posições)" className="btn-quiet rounded-md p-1.5">
           <Crosshair className="h-3.5 w-3.5" />
         </button>
@@ -696,7 +699,7 @@ export function AgentGraph({
 
       {/* Form de nova tarefa (ordem ao master). */}
       {showNewTask && onOperatorOrder && (
-        <div className={`absolute top-14 z-20 w-64 rounded-lg border border-line-strong bg-surface/95 p-3 shadow-panel backdrop-blur ${selected ? "left-4" : "right-4"}`}>
+        <div className={`absolute top-14 z-30 w-64 rounded-lg border border-line-strong bg-surface/95 p-3 shadow-panel backdrop-blur ${selected ? "right-[19.5rem]" : "right-4"}`}>
           <p className="label mb-2 text-gold/80">Nova tarefa → master</p>
           <select
             value={taskRole}

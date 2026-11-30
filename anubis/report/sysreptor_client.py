@@ -167,8 +167,12 @@ class SysReptorClient:
         out.sort(key=lambda t: t["name"].lower())
         return out
 
-    def push(self, name: str, findings: Iterable[Finding]) -> str:
-        """Cria o projeto do design e sobe os findings. Devolve a URL do projeto."""
+    def project_url(self, project_id: str) -> str:
+        """URL da pagina do projeto no SysReptor."""
+        return f"{self.base}/projects/{project_id}/"
+
+    def create_project(self, name: str) -> str:
+        """Cria um projeto a partir do design configurado; devolve o id."""
         project = self._request(
             "POST",
             "/api/v1/pentestprojects/",
@@ -177,9 +181,37 @@ class SysReptorClient:
         project_id = project.get("id")
         if not project_id:
             raise SysReptorError("SysReptor nao retornou o id do projeto criado")
+        return str(project_id)
+
+    def _existing_external_ids(self, project_id: str) -> set[str]:
+        """``external_id`` dos findings que o projeto JA tem (dedupe de reenvio)."""
+        out: set[str] = set()
+        for item in self._collect(f"/api/v1/pentestprojects/{project_id}/findings/"):
+            data = item.get("data")
+            if isinstance(data, dict) and data.get("external_id"):
+                out.add(str(data["external_id"]))
+        return out
+
+    def push_findings(self, project_id: str, findings: Iterable[Finding]) -> int:
+        """Sobe os findings ao projeto, PULANDO os que ja estao la (external_id).
+
+        Devolve quantos findings NOVOS foram criados - reenviar o mesmo scan ao
+        mesmo projeto nao duplica nada.
+        """
+        existing = self._existing_external_ids(project_id)
+        created = 0
         for finding in findings:
-            self._create_finding(str(project_id), finding)
-        return f"{self.base}/projects/{project_id}/"
+            if finding.id in existing:
+                continue
+            self._create_finding(project_id, finding)
+            created += 1
+        return created
+
+    def push(self, name: str, findings: Iterable[Finding]) -> str:
+        """Cria o projeto do design e sobe os findings. Devolve a URL do projeto."""
+        project_id = self.create_project(name)
+        self.push_findings(project_id, findings)
+        return self.project_url(project_id)
 
     def _create_finding(self, project_id: str, finding: Finding) -> None:
         """Cria um finding no projeto.
