@@ -106,7 +106,6 @@ carrega a RoE. Modos `quick | balanced | deep` ajustam budget e paralelismo.
   `anubis scan --llm codex ...`; ou configure no Portal em Configurações -> LLM.
 - **Relatórios e SysReptor:** `anubis report` exporta um run; o Portal envia os findings direto
   ao SysReptor (escolha do design). MCP e ingestão de scanners: `anubis ingest`.
-- **Auditoria técnica e roadmap de correções:** [AUDIT_REPORT.md](AUDIT_REPORT.md).
 
 > Nota: o pacote Python importável é `anubis` (um módulo não pode começar com dígito);
 > a marca do projeto é 4NUB15.
