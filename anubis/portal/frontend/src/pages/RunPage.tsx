@@ -500,7 +500,7 @@ export function RunPage() {
 
       {/* COCKPIT: console (comandos/execucao) + Sala dos agentes (conversa) lado a lado */}
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
-        <div className="rounded-lg ring-1 ring-gold/25">
+        <div className="min-w-0 rounded-lg ring-1 ring-gold/25">
           <AgentConsole
             scanId={scan.id}
             live={isLive}
@@ -558,7 +558,7 @@ export function RunPage() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_300px]">
-        <section>
+        <section className="min-w-0">
           <h2 className="label mb-3">Findings provados</h2>
           {sorted.length === 0 ? (
             <div className="panel px-5 py-10 text-center text-sm text-ink-muted">

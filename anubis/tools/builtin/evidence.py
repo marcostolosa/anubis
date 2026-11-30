@@ -18,6 +18,10 @@ from anubis.tools.context import current_context
 
 _SAFE = re.compile(r"[^A-Za-z0-9._-]")
 
+#: Abaixo disto um PNG de pagina inteira e quase certamente uma tela BRANCA (navegador
+#: em about:blank) - avisamos o agente para renavegar em vez de gravar prova inutil.
+_MIN_PNG_BYTES = 3000
+
 
 @tool(
     "screenshot",
@@ -42,7 +46,6 @@ def screenshot(name: str, finding_id: str = "", url: str = "") -> str:
     # Por padrao, screenshot do ESTADO ATUAL (o PoC ja foi executado). Com `url`,
     # reabre e ESPERA renderizar antes de capturar (SPA sem wait sai em branco).
     # screenshot [selector] [path]: caminho POSICIONAL (nao `-o`); `--full` = pagina inteira.
-    nav = ""
     if url:
         nav = (
             f"agent-browser open {shlex.quote(url)} "
@@ -50,10 +53,27 @@ def screenshot(name: str, finding_id: str = "", url: str = "") -> str:
             "|| agent-browser wait --load load 2>/dev/null || true) "
             "&& agent-browser wait 1500 >/dev/null 2>&1 && "
         )
+    else:
+        # Sem url, captura a pagina JA aberta - mas deixa ela ASSENTAR, senao uma SPA
+        # ainda carregando (ou about:blank) sai em branco.
+        nav = (
+            "(agent-browser wait --load networkidle 2>/dev/null || true) "
+            "&& agent-browser wait 800 >/dev/null 2>&1 && "
+        )
     cmd = f"mkdir -p /work/evidence && {nav}agent-browser screenshot --full {shlex.quote(remote)}"
     result = ctx.sandbox.exec(cmd, timeout=120)
     if result.exit_code != 0:
         return f"[screenshot:falha] exit={result.exit_code}\n{result.output or '(sem saida)'}"
+
+    # Captura vazia (tela branca): PNG de pagina uniforme fica minusculo.
+    probe = ctx.sandbox.exec(
+        f"stat -c %s {shlex.quote(remote)} 2>/dev/null || echo 0", timeout=15
+    )
+    try:
+        png_size = int((probe.output or "0").strip().split()[0])
+    except (ValueError, IndexError):
+        png_size = 0
+    blank = 0 < png_size < _MIN_PNG_BYTES
 
     saved = remote
     if ctx.evidence_dir is not None:
@@ -70,7 +90,13 @@ def screenshot(name: str, finding_id: str = "", url: str = "") -> str:
         f"screenshot PoC -> {saved}"
         + (f" [finding {finding_id}]" if finding_id else "")
     )
-    return f"[screenshot] evidencia capturada: {saved}"
+    msg = f"[screenshot] evidencia capturada: {saved}"
+    if blank:
+        msg += (
+            f"\n[AVISO] imagem muito pequena ({png_size}B): o navegador pode estar em "
+            "BRANCO (nenhuma pagina navegada). Recapture passando url=<pagina do PoC>."
+        )
+    return msg
 
 
 @tool(

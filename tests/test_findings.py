@@ -57,7 +57,42 @@ def test_autoreporte_sem_poc_nao_promove() -> None:
     assert f.status is VerificationStatus.UNVERIFIED
 
 
-def test_evidence_aceita_string_unica() -> None:
-    f = build_finding({"title": "T", "severity": "low", "evidence": "flow-9", "poc": "x"})
+def test_evidence_ids_aceita_string_unica() -> None:
+    f = build_finding({"title": "T", "severity": "low", "evidence_ids": "flow-9", "poc": "x"})
     assert f.evidence_ids == ["flow-9"]
     assert f.status is VerificationStatus.VERIFIED
+
+
+def test_campos_completos_do_relatorio() -> None:
+    f = build_finding(
+        {
+            "title": "XXE",
+            "severity": "critical",
+            "custom_id": "C01",
+            "cwe": "611",
+            "cve": "CVE-2024-1234",
+            "cvss": 9.1,
+            "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+            "affected_components": "https://api.alvo/ingest",
+            "description": "parser lxml resolve entidades externas",
+            "impact": "leitura arbitraria de arquivos",
+            "poc": "POST /ingest com <!ENTITY ...>",
+            "evidence": "```\nroot:x:0:0\n```",
+            "recommendation": "desabilitar DTD/entidades externas",
+            "references": "OWASP XXE: https://owasp.org/xxe",
+        }
+    )
+    assert f.custom_id == "C01"
+    assert f.cwe == "CWE-611"
+    assert f.cve == ["CVE-2024-1234"]
+    assert f.impact == "leitura arbitraria de arquivos"
+    assert f.evidence.startswith("```")
+    assert f.affected_components == ["https://api.alvo/ingest"]
+    assert f.status is VerificationStatus.VERIFIED
+
+
+def test_normalize_cwe() -> None:
+    assert build_finding({"title": "a", "severity": "low", "cwe": "89"}).cwe == "CWE-89"
+    assert build_finding({"title": "a", "severity": "low", "cwe": "CWE-79"}).cwe == "CWE-79"
+    assert build_finding({"title": "a", "severity": "low", "cwe": ""}).cwe is None
+    assert build_finding({"title": "a", "severity": "low"}).cwe is None

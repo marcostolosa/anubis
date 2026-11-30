@@ -57,6 +57,70 @@ ROLE_DESCRIPTIONS: dict[Role, str] = {
     Role.RETESTER: "Revalida findings (reproducible / fixed / cannot-confirm).",
 }
 
+#: Schema de um achado PROVADO - espelha 1:1 o design do relatorio/SysReptor, para o
+#: finding ja nascer COMPLETO e exportar sem retrabalho. Compartilhado por
+#: finish/agent_finish/agents_graph.
+_FINDING_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string", "description": "Titulo claro e especifico do achado."},
+        "severity": {"type": "string", "description": "critical | high | medium | low | info."},
+        "custom_id": {
+            "type": "string",
+            "description": "Identificador fixo opcional (ex.: C01); vazio = auto no relatorio.",
+        },
+        "cwe": {"type": "string", "description": "CWE no formato CWE-<n>, ex.: CWE-611."},
+        "cve": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "CVEs aplicaveis (CVE-AAAA-NNNN), se houver.",
+        },
+        "cvss": {"type": "number", "description": "Nota CVSS 0-10."},
+        "cvss_vector": {
+            "type": "string",
+            "description": "Vetor CVSS, ex.: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N.",
+        },
+        "owasp": {"type": "string", "description": "Categoria OWASP, ex.: A05:2021."},
+        "affected_components": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "OBRIGATORIO. Recurso afetado (URL/host/endpoint/arquivo), um por item.",
+        },
+        "description": {
+            "type": "string",
+            "description": "OBRIGATORIO. Descricao tecnica da vulnerabilidade (markdown).",
+        },
+        "impact": {"type": "string", "description": "Impacto de negocio/tecnico se explorado."},
+        "poc": {
+            "type": "string",
+            "description": "Passos de reproducao: comandos que PROVAM o achado (markdown).",
+        },
+        "evidence": {
+            "type": "string",
+            "description": "Evidencias: saidas, requisicoes e respostas em blocos de codigo (```).",
+        },
+        "recommendation": {
+            "type": "string",
+            "description": "OBRIGATORIO. Como corrigir (markdown).",
+        },
+        "references": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Referencias no formato 'Titulo: URL'.",
+        },
+    },
+    "required": [
+        "title", "severity", "affected_components", "description", "poc", "recommendation",
+    ],
+}
+
+#: Descricao do array de findings (reforca que o achado vai COMPLETO, no formato do relatorio).
+_FINDINGS_DESC = (
+    "Findings PROVADOS e COMPLETOS, ja no formato do relatorio: title, severity, cwe, "
+    "cvss/cvss_vector, affected_components (recurso afetado), description, impact, poc "
+    "(reproducao), evidence (evidencias), recommendation, references."
+)
+
 #: Schemas de tool-call (estilo OpenAI) das tools da fase 1.
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     "thinking": {
@@ -83,8 +147,8 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "summary": {"type": "string", "description": "Resumo do resultado da tarefa."},
             "findings": {
                 "type": "array",
-                "description": "Findings provados (title, severity, cvss, owasp, description).",
-                "items": {"type": "object"},
+                "description": _FINDINGS_DESC,
+                "items": _FINDING_ITEM_SCHEMA,
             },
         },
         "required": ["summary"],
@@ -100,8 +164,8 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             },
             "findings": {
                 "type": "array",
-                "description": "Findings provados (title, severity, cvss, owasp, description).",
-                "items": {"type": "object"},
+                "description": _FINDINGS_DESC,
+                "items": _FINDING_ITEM_SCHEMA,
             },
         },
         "required": ["summary"],
@@ -198,8 +262,8 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "outcome": {"type": "string", "description": "success | failure | inconclusive."},
             "findings": {
                 "type": "array",
-                "description": "Findings provados (agent_finish).",
-                "items": {"type": "object"},
+                "description": _FINDINGS_DESC + " (agent_finish).",
+                "items": _FINDING_ITEM_SCHEMA,
             },
         },
         "required": ["operation"],

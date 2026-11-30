@@ -40,19 +40,38 @@ def _finding_data(finding: Finding) -> dict[str, object]:
     direto info|low|medium|high|critical), cvss_score, external_id, description e
     evidence. Campos ausentes sao omitidos (o SysReptor aceita dados parciais).
     """
+    # IDs do design (SEIDOR - Pentest Externo). Campos OBRIGATORIOS (affected_components,
+    # description, recommendation) ganham um TODO quando vazios para o envio nunca falhar
+    # na validacao do design. O OWASP (sem campo proprio no design) vira referencia.
+    refs = list(finding.references)
+    if finding.owasp:
+        refs.append(f"OWASP: {finding.owasp}")
     data: dict[str, object] = {
         "title": finding.title,
         "severity": finding.severity.value,
         "external_id": finding.id,
+        "affected_components": finding.affected_components or ["TODO: recurso afetado"],
+        "description": finding.description or "TODO: descricao tecnica do achado",
+        "recommendation": finding.recommendation or "TODO: como corrigir",
     }
+    if finding.custom_id:
+        data["custom_id"] = finding.custom_id
+    if finding.cwe:
+        data["cwe"] = finding.cwe
+    if finding.cve:
+        data["cve"] = finding.cve
     if finding.cvss is not None:
         data["cvss_score"] = finding.cvss
-    if finding.owasp:
-        data["custom_id"] = finding.owasp
-    if finding.description:
-        data["description"] = finding.description
+    if finding.cvss_vector:
+        data["cvss"] = finding.cvss_vector
+    if finding.impact:
+        data["impact"] = finding.impact
     if finding.poc:
-        data["evidence"] = finding.poc
+        data["reproduction_steps"] = finding.poc
+    if finding.evidence:
+        data["evidence"] = finding.evidence
+    if refs:
+        data["references"] = refs
     return data
 
 

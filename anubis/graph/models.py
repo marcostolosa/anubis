@@ -147,15 +147,20 @@ class Finding(BaseModel):
     id: str
     title: str
     severity: Severity
+    custom_id: str | None = None  # identificador fixo (ex.: C01); vazio = auto no relatorio
+    cwe: str | None = None  # ex.: "CWE-611"
+    cve: list[str] = Field(default_factory=list)  # ex.: ["CVE-2024-1234"]
     cvss: float | None = None
     cvss_vector: str | None = None
     owasp: str | None = None  # ex.: "A01:2021"
     summary: str = ""
     description: str = ""
+    impact: str = ""  # campo "Impacto" do relatorio
     recommendation: str = ""
-    affected_components: list[str] = Field(default_factory=list)
+    affected_components: list[str] = Field(default_factory=list)  # recurso afetado
     references: list[str] = Field(default_factory=list)
-    poc: str = ""
+    poc: str = ""  # passos para reproducao (reproduction_steps no relatorio)
+    evidence: str = ""  # evidencias em markdown (comandos/req/resp), alem dos evidence_ids
     evidence_ids: list[str] = Field(default_factory=list)  # refs no proxy
     evidence_artifacts: list[EvidenceArtifact] = Field(default_factory=list)
     reviews: list[FindingReview] = Field(default_factory=list)
@@ -177,6 +182,17 @@ def _as_str_list(value: Any) -> list[str]:
     return [str(value)]
 
 
+def _normalize_cwe(value: Any) -> str | None:
+    """Normaliza o CWE para ``CWE-<n>`` (aceita '89', 'CWE-89', 'cwe 89'); vazio -> None."""
+    import re
+
+    text = str(value or "").strip()
+    if not text:
+        return None
+    match = re.search(r"\d+", text)
+    return f"CWE-{match.group()}" if match else None
+
+
 def build_finding(raw: dict[str, Any], index: int = 1) -> Finding:
     """Materializa um :class:`Finding` a partir do dict bruto de uma tool.
 
@@ -190,21 +206,26 @@ def build_finding(raw: dict[str, Any], index: int = 1) -> Finding:
     """
     sev = str(raw.get("severity", "info")).lower()
     severity = Severity(sev) if sev in _VALID_SEVERITIES else Severity.INFO
-    evidence_ids = _as_str_list(raw.get("evidence_ids") or raw.get("evidence"))
     poc = str(raw.get("poc", ""))
+    custom_id = str(raw.get("custom_id") or "").strip()
     verified = bool(poc.strip())
     return Finding(
         id=str(raw.get("id") or f"F-{uuid.uuid4().hex[:8]}"),
         title=str(raw.get("title") or f"finding {index}"),
         severity=severity,
+        custom_id=custom_id or None,
+        cwe=_normalize_cwe(raw.get("cwe")),
+        cve=_as_str_list(raw.get("cve")),
         cvss=raw.get("cvss"),
         cvss_vector=raw.get("cvss_vector"),
         owasp=raw.get("owasp"),
         description=str(raw.get("description", "")),
+        impact=str(raw.get("impact", "")),
         recommendation=str(raw.get("recommendation") or raw.get("remediation") or ""),
         affected_components=_as_str_list(raw.get("affected_components") or raw.get("affected")),
         references=_as_str_list(raw.get("references")),
         poc=poc,
-        evidence_ids=evidence_ids,
+        evidence=str(raw.get("evidence", "")),
+        evidence_ids=_as_str_list(raw.get("evidence_ids")),
         status=VerificationStatus.VERIFIED if verified else VerificationStatus.UNVERIFIED,
     )

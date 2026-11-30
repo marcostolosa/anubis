@@ -138,6 +138,54 @@ def test_push_findings_dedupe_pula_existentes(monkeypatch: pytest.MonkeyPatch) -
     assert len(posted) == 1
 
 
+def test_finding_data_mapeia_campos_do_design() -> None:
+    """Export mapeia todos os campos para os IDs do design (recurso afetado, cwe, etc)."""
+    from anubis.graph.models import Finding, Severity
+
+    f = Finding(
+        id="F-9",
+        title="XXE",
+        severity=Severity.CRITICAL,
+        custom_id="C01",
+        cwe="CWE-611",
+        cve=["CVE-2024-1"],
+        cvss=9.1,
+        cvss_vector="CVSS:3.1/AV:N",
+        owasp="A05:2021",
+        affected_components=["https://api/ingest"],
+        description="desc",
+        impact="impacto",
+        poc="passos",
+        evidence="```log```",
+        recommendation="corrigir",
+        references=["Ref: https://x"],
+    )
+    d = sc._finding_data(f)
+    assert d["external_id"] == "F-9"
+    assert d["custom_id"] == "C01"
+    assert d["cwe"] == "CWE-611"
+    assert d["cve"] == ["CVE-2024-1"]
+    assert d["cvss_score"] == 9.1
+    assert d["cvss"] == "CVSS:3.1/AV:N"
+    assert d["affected_components"] == ["https://api/ingest"]
+    assert d["impact"] == "impacto"
+    assert d["reproduction_steps"] == "passos"
+    assert d["evidence"] == "```log```"
+    assert d["recommendation"] == "corrigir"
+    assert "OWASP: A05:2021" in d["references"]
+
+
+def test_finding_data_preenche_obrigatorios_vazios() -> None:
+    """Campos obrigatorios do design (recurso/descricao/recomendacao) nunca vao vazios."""
+    from anubis.graph.models import Finding, Severity
+
+    d = sc._finding_data(Finding(id="F-1", title="x", severity=Severity.LOW))
+    assert d["affected_components"]
+    assert d["description"]
+    assert d["recommendation"]
+    assert "custom_id" not in d
+
+
 def test_project_name_usa_engajamento_e_cliente() -> None:
     from anubis.portal.models import Engagement, RoE, ScanRun
     from anubis.portal.service import _sysreptor_project_name
