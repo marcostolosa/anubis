@@ -137,7 +137,11 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "type": "object",
         "properties": {
             "command": {"type": "string", "description": "Comando a rodar no sandbox."},
-            "timeout": {"type": "integer", "description": "Timeout em segundos.", "default": 120},
+            "timeout": {
+                "type": "integer",
+                "description": "Timeout em segundos (suba para downloads/varreduras grandes).",
+                "default": 300,
+            },
         },
         "required": ["command"],
     },

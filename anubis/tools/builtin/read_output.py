@@ -18,6 +18,6 @@ from anubis.tools.context import current_context
     "Le trechos de uma saida grande salva em disco (por output_id). "
     "grep filtra linhas (regex), offset/limit paginam. Use em vez de rodar o comando de novo.",
 )
-def read_output(output_id: str, grep: str = "", offset: int = 0, limit: int = 200) -> str:
+def read_output(output_id: str = "", grep: str = "", offset: int = 0, limit: int = 200) -> str:
     ctx = current_context()
     return read_offloaded(ctx, output_id, grep=grep, offset=offset, limit=limit)

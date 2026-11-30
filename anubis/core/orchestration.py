@@ -1018,7 +1018,10 @@ _WORKER_LANE: dict[Role, str] = {
         "registre a prova no grafo e chame `agent_finish` reportando o acesso ao "
         "Master. A pos-exploracao (privesc, loot, persistencia, movimento lateral) e de "
         "um agente post_exploit dedicado que o Master despacha - NAO avance pra isso "
-        "voce mesmo. Va fundo no SEU vetor, nao abra frentes paralelas."
+        "voce mesmo. Va fundo no SEU vetor, nao abra frentes paralelas. Se o teste foi "
+        "DEGRADADO (erro de ferramenta, timeout, shell lento, download truncado), NAO "
+        "conclua o vetor como negativo/nao-explotavel: refaca o teste LIMPO antes de "
+        "descartar - um 'nao explotavel' so vale com teste integro."
     ),
     Role.POST_EXPLOIT: (
         "Seu papel e POS-EXPLORACAO a partir de um acesso JA obtido e registrado no "

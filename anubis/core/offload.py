@@ -67,6 +67,11 @@ def read_offloaded(
     d = _outputs_dir(ctx)
     if d is None:
         return "[read_output] sem diretorio de evidencia nesta sessao."
+    if not output_id.strip():
+        ids = sorted(p.stem for p in d.glob("*.txt"))
+        if not ids:
+            return "[read_output] nenhuma saida offloadada ainda (rode o comando primeiro)."
+        return "[read_output] informe output_id. Disponiveis:\n" + "\n".join(ids[-30:])
     safe = _slug(output_id)
     path = d / f"{safe}.txt"
     if not path.exists():

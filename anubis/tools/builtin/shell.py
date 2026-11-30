@@ -82,7 +82,7 @@ def _await_hitl(
 
 
 @tool("shell", "Executa um comando no sandbox e retorna stdout/stderr.")
-def shell(command: str, timeout: int = 120) -> str:
+def shell(command: str, timeout: int = 300) -> str:
     ctx = current_context()
 
     # (1) approval gate: regra/decisor.

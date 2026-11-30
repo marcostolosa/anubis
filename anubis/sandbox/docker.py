@@ -162,19 +162,19 @@ class Sandbox:
                 cont.remove(force=True)
 
     def _proxy_runtime(self) -> tuple[dict[str, str], dict[str, str]]:
-        """Env do container para usar o proxy de evidencia LOCAL (in-sandbox)."""
+        """Env do container. O proxy de evidencia NAO e global: ferramentas de
+        descoberta (nmap, scans de porta, ffuf, httpx, nuclei, ...) rodam DIRETO, sem
+        a latencia do mitm nem poluir o historico. Para registrar uma requisicao-PoC no
+        historico, o agente a manda PELO proxy explicitamente (`curl -x $ANUBIS_PROXY`),
+        e so respostas 2XX entram. A CA fica confiada (envs *_CA_BUNDLE) para esse -x em
+        HTTPS validar.
+        """
         environment: dict[str, str] = {}
         if not self.evidence_proxy:
             return environment, {}
-        proxy = f"http://127.0.0.1:{_PROXY_PORT}"
         environment.update(
             {
-                "HTTP_PROXY": proxy,
-                "HTTPS_PROXY": proxy,
-                "http_proxy": proxy,
-                "https_proxy": proxy,
-                "no_proxy": "localhost,127.0.0.1",
-                # Confia na CA do mitmproxy (gerada in-sandbox) em python/node/curl/git.
+                "ANUBIS_PROXY": f"http://127.0.0.1:{_PROXY_PORT}",
                 "REQUESTS_CA_BUNDLE": _PROXY_CA,
                 "CURL_CA_BUNDLE": _PROXY_CA,
                 "SSL_CERT_FILE": _PROXY_CA,
@@ -232,30 +232,21 @@ class Sandbox:
                     time.sleep(0.5)
                 return False
 
-            # 1) tenta o modo DUPLO (regular + transparent) rodando como o usuario dedicado.
+            # Proxy em modo REGULAR apenas (porta 8080). SEM captura transparente
+            # (iptables): descoberta/fuzzing roda DIRETO, sem latencia nem poluir o
+            # historico. O agente manda a requisicao-PoC pelo proxy via `-x` quando quer
+            # registra-la, e so respostas 2XX entram (ver flowlog).
             proxy_user = _PROXY_USER if uid else None
-            transparent = bool(uid)
-            _mitm(
-                f"--mode regular@{_PROXY_PORT} --mode transparent@{_PROXY_TPORT}",
-                proxy_user,
-            )
-            if not _ca_ready():
-                # Fallback (mitmproxy sem modo duplo/transparent): so o regular, como hoje.
-                transparent = False
-                _mitm(f"--mode regular@{_PROXY_PORT}", proxy_user)
-                _ca_ready()
+            _mitm(f"--mode regular@{_PROXY_PORT}", proxy_user)
+            _ca_ready()
 
-            # Confia a CA no trust store do sistema (alem das envs *_CA_BUNDLE).
+            # Confia a CA no trust store do sistema (alem das envs *_CA_BUNDLE), para o
+            # `-x` em HTTPS validar.
             self.exec(
                 f"cp {_PROXY_CA} /usr/local/share/ca-certificates/anubis-mitm.crt "
                 "&& update-ca-certificates >/dev/null 2>&1 || true",
                 timeout=60,
             )
-            # 2) captura TRANSPARENTE: redireciona as portas web pro proxy. Sem isso, so
-            # clientes que honram HTTP_PROXY viram flow. iptables ja disponivel (NET_ADMIN).
-            if transparent and uid:
-                rules = _transparent_capture_rules(uid, _PROXY_TPORT, _WEB_PORTS)
-                self.exec(" ; ".join(rules), timeout=60)
         except Exception as exc:  # noqa: BLE001 - best-effort; nao derruba o scan
             logger.debug("falha ao subir o proxy de evidencia in-sandbox: %s", type(exc).__name__)
 
