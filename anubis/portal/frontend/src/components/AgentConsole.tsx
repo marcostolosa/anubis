@@ -483,7 +483,7 @@ export function AgentConsole({
               reconectando
             </span>
           )}
-          <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-cyan animate-pulse-soft" : "bg-ink-faint"}`} />
+          <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-ok animate-pulse-soft" : "bg-ink-faint"}`} />
           <span className="chip font-mono text-[10px]">{events.length} eventos</span>
         </div>
         <div className="flex items-center gap-2">

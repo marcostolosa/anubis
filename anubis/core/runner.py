@@ -29,7 +29,7 @@ from anubis.agents.roles import ROLE_TOOLS, Role
 from anubis.config.settings import Settings, apply_scan_mode, load_settings
 from anubis.core.events import EventSink, JsonlSink, NullSink, RunControl
 from anubis.core.orchestration import AgentRuntime, language_directive, run_agent_loop
-from anubis.graph.models import AssetKind, Finding
+from anubis.graph.models import AssetKind, Finding, Severity, VerificationStatus
 from anubis.graph.store import GraphStore
 from anubis.guard.approval import default_policy
 from anubis.guard.budget import ScanBudget
@@ -513,10 +513,35 @@ def _run_multi_agent(
             # Standby (sessao viva) so quando ha operador (portal); no CLI/testes o
             # master encerra normalmente, mas ainda drena o feed dos workers.
             allow_standby=poll_inbox is not None,
+            # META COMO CRITERIO DURO: o master so conclui com a prova no grafo; sem
+            # isso ele reinjeta a cobranca e segue despachando (ate a prova ou o limite).
+            objective=request.objective,
+            goal_reached=lambda: _objective_reached(store),
+            progress_snapshot=lambda: _run_progress(store),
         )
     finally:
         runtime.shutdown()
     return turns
+
+
+def _objective_reached(store: GraphStore) -> bool:
+    """True quando ha PROVA da meta no grafo: finding comprovado de severidade alta.
+
+    Gate do criterio-duro do master (``run_agent_loop``): sem nenhum finding
+    VERIFIED/REPRODUCIBLE high/critical, o objetivo NAO foi atingido e o master segue
+    despachando em vez de ir para standby "concluido".
+    """
+    proven = {VerificationStatus.VERIFIED, VerificationStatus.REPRODUCIBLE}
+    strong = {Severity.HIGH, Severity.CRITICAL}
+    return any(
+        f.status in proven and f.severity in strong for f in store.graph.findings.values()
+    )
+
+
+def _run_progress(store: GraphStore) -> int:
+    """Tamanho do grafo (findings+assets+attempts): mede se a insistencia progride."""
+    g = store.graph
+    return len(g.findings) + len(g.assets) + len(g.attempts)
 
 
 def _open_store(settings: Settings, request: ScanRequest) -> GraphStore:

@@ -197,7 +197,7 @@ export function DiscoveriesPanel({ scanId, live }: { scanId: string; live: boole
           </span>
         )}
         <span
-          className={`chip ml-auto font-mono text-[10px] ${live ? "border-cyan/40 text-cyan" : ""}`}
+          className={`chip ml-auto font-mono text-[10px] ${live ? "border-ok/40 text-ok" : ""}`}
           title="superfície de ataque mapeada"
         >
           {live && <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse-soft" />}

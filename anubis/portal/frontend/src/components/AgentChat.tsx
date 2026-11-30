@@ -213,7 +213,7 @@ export function AgentChat({ events, live }: { events: TranscriptEvent[]; live: b
         <div className="flex items-center gap-2">
           <MessagesSquare className="h-4 w-4 text-gold" />
           <h3 className="label">Sala dos agentes</h3>
-          <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-cyan animate-pulse-soft" : "bg-ink-faint"}`} />
+          <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-ok animate-pulse-soft" : "bg-ink-faint"}`} />
         </div>
         <span className="chip font-mono text-[10px]">{bubbles.length} msgs</span>
       </header>

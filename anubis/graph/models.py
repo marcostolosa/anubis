@@ -183,14 +183,16 @@ def build_finding(raw: dict[str, Any], index: int = 1) -> Finding:
     Compartilhado por ``finish`` e ``agent_finish``. Normaliza severidade, gera id
     estavel e PRESERVA a proveniencia (alvo afetado, evidence_ids, referencias, vetor
     CVSS) que antes era descartada. Confianca (C-002): um finding so nasce ``VERIFIED``
-    quando tem evidencia vinculada (evidence_ids/artefato) E PoC - o auto-reporte do
-    modelo, sozinho, nao promove uma hipotese a achado confirmado; fica ``UNVERIFIED``.
+    quando traz uma PROVA concreta - o PoC/reproducao. Evidencia vinculada (evidence_ids
+    do proxy, ou artefato conferido) reforca, mas nao e obrigatoria: prova de privesc/RCE
+    via shell nao gera evidence_id de proxy HTTP. Sem nenhum PoC o achado fica
+    ``UNVERIFIED`` (hipotese nao comprovada).
     """
     sev = str(raw.get("severity", "info")).lower()
     severity = Severity(sev) if sev in _VALID_SEVERITIES else Severity.INFO
     evidence_ids = _as_str_list(raw.get("evidence_ids") or raw.get("evidence"))
     poc = str(raw.get("poc", ""))
-    verified = bool(evidence_ids) and bool(poc.strip())
+    verified = bool(poc.strip())
     return Finding(
         id=str(raw.get("id") or f"F-{uuid.uuid4().hex[:8]}"),
         title=str(raw.get("title") or f"finding {index}"),

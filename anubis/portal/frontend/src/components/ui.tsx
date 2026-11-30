@@ -12,7 +12,7 @@ export const SEVERITY_META: Record<Severity, { label: string; color: string; rin
 
 const STATUS_META: Record<ScanStatus, { label: string; cls: string; dot: string; pulse?: boolean }> = {
   queued: { label: "Na fila", cls: "text-ink-muted border-line", dot: "bg-ink-faint" },
-  running: { label: "Em execucao", cls: "text-cyan border-cyan/40", dot: "bg-cyan", pulse: true },
+  running: { label: "Em execucao", cls: "text-ok border-ok/40", dot: "bg-ok", pulse: true },
   completed: { label: "Concluido", cls: "text-ok border-ok/40", dot: "bg-ok" },
   failed: { label: "Falhou", cls: "text-sev-high border-sev-high/40", dot: "bg-sev-high" },
   refused: { label: "Recusado", cls: "text-sev-critical border-sev-critical/40", dot: "bg-sev-critical" },

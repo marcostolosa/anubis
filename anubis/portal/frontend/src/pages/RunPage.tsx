@@ -413,7 +413,7 @@ export function RunPage() {
 
       {/* Status strip ao vivo (cockpit): estado + agentes + metricas sempre visiveis. */}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" aria-live="polite">
-        <span className={`chip ${isLive ? "border-cyan/40 text-cyan" : "text-ink-muted"}`}>
+        <span className={`chip ${isLive ? "border-ok/40 text-ok" : "text-ink-muted"}`}>
           <span className={`h-1.5 w-1.5 rounded-full bg-current ${isLive ? "animate-pulse-soft" : ""}`} />
           {isLive ? "ao vivo" : "encerrado"}
         </span>
@@ -538,10 +538,6 @@ export function RunPage() {
           }
         />
         <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2">
-          <span className={`chip ${isLive ? "border-cyan/40 text-cyan" : "text-ink-muted"}`}>
-            <span className={`h-1.5 w-1.5 rounded-full bg-current ${isLive ? "animate-pulse-soft" : ""}`} />
-            {isLive ? "ao vivo" : graph?.live ? "dual-graph" : "topologia base"}
-          </span>
           <span className="chip font-mono">{graph?.nodes.length ?? 0} nos</span>
         </div>
         <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-end justify-between gap-4">

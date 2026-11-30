@@ -113,6 +113,9 @@ def run_agent_loop(
     poll_terminate: Callable[[], bool] | None = None,
     on_turn: Callable[[], object] | None = None,
     allow_standby: bool = True,
+    objective: str = "",
+    goal_reached: Callable[[], bool] | None = None,
+    progress_snapshot: Callable[[], int] | None = None,
 ) -> int:
     """Roda o loop de tool-calling de ``agent``. Devolve nº de turnos.
 
@@ -159,6 +162,12 @@ def run_agent_loop(
             for msg in new_msgs:
                 sink.emit("analyst", text=msg)
             inbox.extend(new_msgs)
+
+    # Meta como criterio DURO (so o master): contadores da insistencia no objetivo e
+    # um freio anti-loop quando o grafo para de crescer.
+    goal_pushes = 0
+    no_progress = 0
+    last_progress: int | None = None
 
     while True:
         if terminated() or stopped():
@@ -242,9 +251,36 @@ def run_agent_loop(
             break
         if reason == "terminate" or not interactive:
             break  # lixeira clicada, ou CLI/testes (comportamento classico)
+        # META COMO CRITERIO DURO: enquanto houver um objetivo e ele NAO estiver
+        # comprovado no grafo, o master nao vai para standby "concluido" - reinjeta a
+        # cobranca e volta a fase ativa. So para com a prova, nos freios duros (budget/
+        # deadline/parada, ja checados acima) ou sem progresso apos insistir (blocked).
+        obj = objective.strip()
+        if (
+            obj
+            and reason in ("finished", "idle")
+            and goal_reached is not None
+            and not goal_reached()
+        ):
+            snap = progress_snapshot() if progress_snapshot is not None else None
+            no_progress = no_progress + 1 if snap is not None and snap == last_progress else 0
+            last_progress = snap
+            if no_progress < _MAX_NO_PROGRESS_PUSHES:
+                goal_pushes += 1
+                sink.emit("goal_push", objective=obj, attempt=goal_pushes)
+                if inbox is None:
+                    inbox = []
+                inbox.append(_goal_push_message(obj))
+                continue  # volta a fase ativa SEM standby - a meta ainda nao caiu
+            reason = "blocked"  # insistiu sem progresso: para honesto (meta nao atingida)
         # SESSAO VIVA: nao encerra, nao derruba o sandbox. Fica em standby ate o
         # analista mandar algo pelo chat ou clicar na lixeira (terminate).
-        sink.emit("standby", reason=_STANDBY_REASON.get(reason, reason))
+        standby_reason = (
+            f"parou SEM atingir a meta: {obj}"
+            if reason == "blocked"
+            else _STANDBY_REASON.get(reason, reason)
+        )
+        sink.emit("standby", reason=standby_reason)
         resumed = _await_analyst(poll_inbox, terminated, stopped)
         if resumed is None:
             break  # lixeira/parada durante o standby
@@ -263,6 +299,21 @@ _STANDBY_REASON: dict[str, str] = {
     "idle": "sem mais acoes - aguardando o analista",
     "budget": "budget de tokens esgotado - aguardando o analista",
 }
+
+#: Quantas vezes o master pode tentar concluir SEM progresso no grafo antes de parar
+#: honesto (freio anti-loop). A insistencia so segue enquanto o grafo cresce.
+_MAX_NO_PROGRESS_PUSHES = 3
+
+
+def _goal_push_message(objective: str) -> str:
+    """Cobranca reinjetada quando o master tenta concluir sem a meta comprovada."""
+    return (
+        "A META do engajamento ainda NAO foi comprovada no grafo: "
+        f"{objective}. Voce NAO concluiu. Reavalie o grafo (view_agent_graph/graph_tools), "
+        "identifique o proximo vetor e DESPACHE um worker pela fase certa ate capturar a "
+        "PROVA (ex.: user.txt/root.txt, RCE, acesso) e registra-la como finding com PoC. "
+        "So chame finish quando a prova estiver no grafo."
+    )
 
 
 def _await_analyst(

@@ -9,6 +9,7 @@ preguiçoso para que o módulo importe mesmo sem o pacote instalado.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
 import time
@@ -105,6 +106,7 @@ class Sandbox:
         try:
             self._client = docker.from_env()
             self._client.ping()
+            self._sweep_orphans()
             self._ensure_network(docker)
             self._ensure_image(docker)
             self._container = self._client.containers.run(
@@ -133,6 +135,31 @@ class Sandbox:
         if self.evidence_proxy:
             self._start_evidence_proxy()
         return self.container_id
+
+    def _sweep_orphans(self) -> None:
+        """Remove sandboxes de runs ANTERIORES que ficaram orfaos.
+
+        Um scan morto/travado antes do teardown (ex.: engine do Docker reiniciada)
+        deixa o container parado acumulando disco - o ``stop()`` normal ja remove no
+        fim de um run saudavel. Aqui so mexemos nos PARADOS com o label do anubis;
+        NUNCA num sandbox rodando (scan concorrente). Best-effort: falha de limpeza
+        nunca derruba o start.
+        """
+        if self._client is None:
+            return
+        try:
+            stale = self._client.containers.list(
+                all=True,
+                filters={
+                    "label": "io.anubis.role=sandbox",
+                    "status": ["exited", "created", "dead"],
+                },
+            )
+        except Exception:  # noqa: BLE001 - limpeza best-effort
+            return
+        for cont in stale:
+            with contextlib.suppress(Exception):
+                cont.remove(force=True)
 
     def _proxy_runtime(self) -> tuple[dict[str, str], dict[str, str]]:
         """Env do container para usar o proxy de evidencia LOCAL (in-sandbox)."""
