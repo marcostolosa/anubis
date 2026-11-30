@@ -426,7 +426,7 @@ export function RunPage() {
         <StripMetric n={ag.ativos} label="ativos" cls="text-cyan" dot="bg-cyan" />
         <StripMetric n={ag.concluidos} label="concluídos" cls="text-ok" dot="bg-ok" />
         <StripMetric n={ag.falhos} label="falhos" cls="text-sev-critical" dot="bg-sev-critical" />
-        <StripMetric n={scan.finding_count} label="findings" cls="text-gold" dot="bg-gold" />
+        <StripMetric n={findings.length || scan.finding_count} label="findings" cls="text-gold" dot="bg-gold" />
         <StripMetric n={scan.turns} label="turnos" cls="text-ink" dot="bg-ink-faint" />
         {scan.tokens_in + scan.tokens_out > 0 && (
           <span

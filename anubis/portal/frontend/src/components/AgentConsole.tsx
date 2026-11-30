@@ -328,10 +328,30 @@ function agentMeta(name: string): { icon: Icon; color: string; label: string } {
 //: Teto de linhas renderizadas por grupo de agente (O-009: evita o DOM engasgar).
 const MAX_ROWS = 300;
 
-function AgentGroup({ name, events }: { name: string; events: TranscriptEvent[] }) {
+function groupStatus(events: TranscriptEvent[], live: boolean): "running" | "done" | "failed" {
+  if (events.some((e) => e.kind === "agent_fail")) return "failed";
+  const finished = events.some(
+    (e) =>
+      e.kind === "scan_end" ||
+      (e.kind === "tool_call" && (e.tool === "agent_finish" || e.tool === "finish")),
+  );
+  if (finished) return "done";
+  return live ? "running" : "done";
+}
+
+function AgentGroup({
+  name,
+  events,
+  live,
+}: {
+  name: string;
+  events: TranscriptEvent[];
+  live: boolean;
+}) {
   const [open, setOpen] = useState(true);
   const meta = agentMeta(name);
   const IconC = meta.icon;
+  const status = groupStatus(events, live);
 
   // Pareia tool_call + tool_output seguinte (mesmo tool) em uma linha.
   const rows: Row[] = [];
@@ -369,6 +389,16 @@ function AgentGroup({ name, events }: { name: string; events: TranscriptEvent[] 
         <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-ink-faint transition-transform ${open ? "rotate-90" : ""}`} />
         <IconC className={`h-4 w-4 shrink-0 ${meta.color}`} />
         <span className={`text-sm font-semibold ${meta.color}`}>{meta.label}</span>
+        {status === "failed" ? (
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-sev-high" aria-label="falhou" />
+        ) : status === "done" ? (
+          <CircleCheck className="h-3.5 w-3.5 shrink-0 text-ok" aria-label="concluido" />
+        ) : (
+          <span
+            className="h-2 w-2 shrink-0 rounded-full bg-ok animate-pulse-soft"
+            aria-label="rodando"
+          />
+        )}
         <span className="text-[11px] text-ink-faint">· {rows.length} eventos</span>
       </button>
       {open && (
@@ -517,7 +547,7 @@ export function AgentConsole({
             Nenhum evento de {filterAgent} ainda.
           </p>
         ) : (
-          shown.map((g) => <AgentGroup key={g.name} name={g.name} events={g.events} />)
+          shown.map((g) => <AgentGroup key={g.name} name={g.name} events={g.events} live={live} />)
         )}
       </div>
         {!following && (
