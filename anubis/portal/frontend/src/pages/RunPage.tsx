@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Check, ChevronDown, Copy, ShieldAlert, ThumbsDown, ThumbsUp } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  MessageSquare,
+  PauseCircle,
+  Send,
+  ShieldAlert,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
 
 import { api, ApiError } from "../api";
 import { AgentChat } from "../components/AgentChat";
@@ -27,6 +37,63 @@ function fmtTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
   return String(n);
+}
+
+// Banner FIXO da pergunta do agente ao operador: enquanto nao respondida, o scan fica
+// em STAND-BY (o master esta bloqueado em ask_operator). Resposta e texto livre.
+function OperatorQuestionBanner({
+  ev,
+  onRespond,
+}: {
+  ev: TranscriptEvent;
+  onRespond: (ev: TranscriptEvent, answer: string) => void;
+}): ReactNode {
+  const [answer, setAnswer] = useState("");
+  const submit = () => {
+    if (!answer.trim()) return;
+    onRespond(ev, answer);
+    setAnswer("");
+  };
+  return (
+    <div className="rounded-lg border-2 border-gold/70 bg-gold/10 px-4 py-3 shadow-panel">
+      <div className="flex items-center justify-between gap-3">
+        <p className="label flex items-center gap-1.5 text-gold">
+          <MessageSquare className="h-4 w-4" /> Decisão do operador · {ev.agent || "master"}
+        </p>
+        <span className="flex items-center gap-1.5 rounded-full bg-base/70 px-2.5 py-1 text-[11px] font-semibold text-gold">
+          <PauseCircle className="h-3.5 w-3.5" /> teste em stand-by
+        </span>
+      </div>
+      {ev.question && (
+        <div className="mt-2 max-h-48 overflow-auto rounded-md border border-line bg-base/60 p-2.5 text-sm text-ink">
+          <Markdown text={ev.question} />
+        </div>
+      )}
+      <div className="mt-3 flex items-end gap-2">
+        <textarea
+          value={answer}
+          onChange={(e) => setAnswer(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          rows={2}
+          placeholder="Sua decisão para o agente (Ctrl+Enter envia)…"
+          className="min-w-0 flex-1 resize-y rounded-md border border-gold/40 bg-base/70 px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-gold"
+        />
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!answer.trim()}
+          className="flex shrink-0 items-center gap-1.5 rounded-md bg-gold px-5 py-2.5 text-sm font-bold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Send className="h-4 w-4" /> Responder
+        </button>
+      </div>
+    </div>
+  );
 }
 
 // Kill-chain stepper (O-006): fase atual derivada dos papeis dos agentes no grafo.
@@ -308,6 +375,54 @@ export function RunPage() {
     [id, hitlStoreKey],
   );
 
+  // Pergunta do agente ao operador (ask_operator): o master BLOQUEIA ate a resposta,
+  // entao o scan fica em STAND-BY. Mesma logica dos HITL (ultimo por agente, nao
+  // respondido e sem follow-up), mas a resposta e TEXTO LIVRE. Fica FIXA no topo.
+  const pendingQuestions = useMemo<TranscriptEvent[]>(() => {
+    const lastByAgent = new Map<string, number>();
+    for (let i = 0; i < events.length; i++) {
+      if (events[i].kind === "ask_operator") {
+        lastByAgent.set(events[i].agent || "master", i);
+      }
+    }
+    const out: TranscriptEvent[] = [];
+    for (const [agent, idx] of lastByAgent) {
+      const ev = events[idx];
+      if (respondedHitl.has(ev.ts)) continue;
+      let followed = false;
+      for (let j = idx + 1; j < events.length; j++) {
+        const e = events[j];
+        if (
+          e.agent === agent &&
+          (e.kind === "tool_call" || e.kind === "message" || e.kind === "finish")
+        ) {
+          followed = true; // o agente ja seguiu (respondeu por outro meio): esconde
+          break;
+        }
+      }
+      if (!followed) out.push(ev);
+    }
+    return out.sort((a, b) => a.ts.localeCompare(b.ts));
+  }, [events, respondedHitl]);
+
+  const respondQuestion = useCallback(
+    (ev: TranscriptEvent, answer: string) => {
+      const text = answer.trim();
+      if (!text) return;
+      setRespondedHitl((prev) => {
+        const next = new Set(prev).add(ev.ts);
+        try {
+          localStorage.setItem(hitlStoreKey, JSON.stringify([...next]));
+        } catch {
+          /* localStorage indisponivel: estado so em memoria */
+        }
+        return next;
+      });
+      api.sendMessage(id, text, ev.agent || "master").catch(() => {});
+    },
+    [id, hitlStoreKey],
+  );
+
   // Polling resiliente (O-001): uma falha transitoria de UMA das 3 chamadas nao
   // pode derrubar o cockpit. allSettled aplica o que deu certo e preserva o ultimo
   // estado bom; falha vira banner "reconectando" (nao tela cheia) e reagenda com
@@ -454,6 +569,15 @@ export function RunPage() {
           {scan.status === "refused" ? "Recusado pelo guard: " : "Erro: "}
           {scan.refused_reason}
         </p>
+      )}
+
+      {/* Pergunta do agente ao operador: FIXA no topo, teste em stand-by ate responder. */}
+      {pendingQuestions.length > 0 && (
+        <div className="mt-4 space-y-2">
+          {pendingQuestions.map((q) => (
+            <OperatorQuestionBanner key={q.ts} ev={q} onRespond={respondQuestion} />
+          ))}
+        </div>
       )}
 
       {/* Aprovacao HITL: um banner SIM/NAO por agente pendente (nunca mais "digite aprovar"). */}

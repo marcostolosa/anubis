@@ -1060,12 +1060,15 @@ _WORKER_LANE: dict[Role, str] = {
 #: Contrato de evidencia/finding dos workers: todo achado PROVADO vai COMPLETO e com
 #: prova visual, ja no formato do relatorio (evita finding pela metade e print vazio).
 _FINDING_CONTRACT = (
-    "PARA CADA ACHADO PROVADO: (1) capture a prova visual com `screenshot` passando "
-    "`url=` da pagina do PoC (sem url o navegador pode sair em BRANCO); (2) entregue o "
-    "finding COMPLETO no `agent_finish`: title, severity, affected_components (recurso "
-    "afetado), cwe, cvss/cvss_vector, description, impact, poc (reproducao), evidence "
-    "(saidas/requisicoes/respostas em blocos de codigo), recommendation e references. "
-    "Finding pela metade ou sem prova nao presta para o relatorio."
+    "PARA CADA ACHADO PROVADO: (1) capture a prova visual com `screenshot`. PoC WEB: "
+    "passe `url=` da pagina do PoC. PoC NAO-WEB (RDP/SSH/SMB/banco/flag): passe "
+    "`command=` (o comando que prova o acesso, ex.: 'xfreerdp ... ; whoami ; hostname') "
+    "ou `text=` (a saida que ja prova o acesso) - a saida vira print de terminal. "
+    "NUNCA fotografe acesso nao-web num navegador vazio: sai em BRANCO e o portal rejeita. "
+    "(2) entregue o finding COMPLETO no `agent_finish`: title, severity, "
+    "affected_components (recurso afetado), cwe, cvss/cvss_vector, description, impact, "
+    "poc (reproducao), evidence (saidas/requisicoes/respostas em blocos de codigo), "
+    "recommendation e references. Finding pela metade ou sem prova nao presta para o relatorio."
 )
 
 

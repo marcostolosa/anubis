@@ -196,8 +196,26 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "url": {
                 "type": "string",
                 "description": (
-                    "Opcional. Vazio (padrao) = captura o estado ATUAL (PoC ja feito). "
+                    "PoC WEB. Vazio (padrao) = captura o estado ATUAL do navegador. "
                     "Informe so para reabrir um PoC GET simples (in-scope)."
+                ),
+                "default": "",
+            },
+            "command": {
+                "type": "string",
+                "description": (
+                    "PoC NAO-WEB (RDP/SSH/SMB/banco/flag): comando que PROVA o acesso "
+                    "(ex.: 'xfreerdp ... ; whoami ; hostname ; type flag'). Roda no "
+                    "sandbox e a saida vira print de terminal. Use isto em vez de "
+                    "fotografar acesso nao-web num navegador vazio (sai branco)."
+                ),
+                "default": "",
+            },
+            "text": {
+                "type": "string",
+                "description": (
+                    "PoC NAO-WEB quando voce JA tem a saida que prova o acesso: "
+                    "renderiza esse texto como print de terminal (alternativa a `command`)."
                 ),
                 "default": "",
             },
