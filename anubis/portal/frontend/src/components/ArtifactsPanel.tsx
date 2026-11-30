@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Camera, Check, ChevronRight, Copy, Globe, Network, X } from "lucide-react";
+import { Camera, Check, ChevronLeft, ChevronRight, Copy, Globe, Network, X } from "lucide-react";
 
 import { api, fetchArtifactBlobUrl } from "../api";
 import type { Artifacts, FlowDetail, FlowList, FlowSummary } from "../types";
@@ -91,17 +91,25 @@ function CopyBtn({ text }: { text: string }) {
   );
 }
 
-/** Lightbox na propria tela (nao abre aba nova). */
+/** Lightbox na propria tela (nao abre aba nova). Navega entre os prints com as
+ *  setas ‹ › (ou as teclas ←/→), sem precisar fechar e reabrir cada um. */
 function Lightbox({
   scanId,
   name,
+  names,
+  onNavigate,
   onClose,
 }: {
   scanId: string;
   name: string;
+  names: string[];
+  onNavigate: (name: string) => void;
   onClose: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const idx = names.indexOf(name);
+  const prev = idx > 0 ? names[idx - 1] : null;
+  const next = idx >= 0 && idx < names.length - 1 ? names[idx + 1] : null;
   useEffect(() => {
     let obj: string | null = null;
     let dead = false;
@@ -122,10 +130,14 @@ function Lightbox({
   }, [scanId, name]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowLeft" && prev) onNavigate(prev);
+      else if (e.key === "ArrowRight" && next) onNavigate(next);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, onNavigate, prev, next]);
 
   return (
     <div
@@ -134,10 +146,43 @@ function Lightbox({
     >
       <div className="mb-2 flex w-full max-w-5xl items-center justify-between">
         <span className="truncate font-mono text-xs text-ink-muted">{name}</span>
-        <button type="button" onClick={onClose} className="btn-quiet p-1.5" aria-label="Fechar">
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          {names.length > 1 && (
+            <span className="font-mono text-[11px] text-ink-faint">
+              {idx + 1} / {names.length}
+            </span>
+          )}
+          <button type="button" onClick={onClose} className="btn-quiet p-1.5" aria-label="Fechar">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+      {prev && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onNavigate(prev);
+          }}
+          className="btn-quiet absolute left-3 top-1/2 -translate-y-1/2 rounded-full p-2"
+          aria-label="Print anterior"
+        >
+          <ChevronLeft className="h-6 w-6" />
+        </button>
+      )}
+      {next && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onNavigate(next);
+          }}
+          className="btn-quiet absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-2"
+          aria-label="Proximo print"
+        >
+          <ChevronRight className="h-6 w-6" />
+        </button>
+      )}
       {url ? (
         <img
           src={url}
@@ -584,7 +629,15 @@ export function ArtifactsPanel({
       </div>
 
       {openFlow && <RepeaterDrawer scanId={scanId} flow={openFlow} onClose={() => setOpenFlow(null)} />}
-      {lightbox && <Lightbox scanId={scanId} name={lightbox} onClose={() => setLightbox(null)} />}
+      {lightbox && (
+        <Lightbox
+          scanId={scanId}
+          name={lightbox}
+          names={shots.map((s) => s.name)}
+          onNavigate={setLightbox}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </section>
   );
 }

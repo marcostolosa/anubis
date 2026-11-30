@@ -168,6 +168,7 @@ def run_agent_loop(
     goal_pushes = 0
     no_progress = 0
     last_progress: int | None = None
+    report_nudged = False
 
     while True:
         if terminated() or stopped():
@@ -256,23 +257,30 @@ def run_agent_loop(
         # cobranca e volta a fase ativa. So para com a prova, nos freios duros (budget/
         # deadline/parada, ja checados acima) ou sem progresso apos insistir (blocked).
         obj = objective.strip()
-        if (
-            obj
-            and reason in ("finished", "idle")
-            and goal_reached is not None
-            and not goal_reached()
-        ):
-            snap = progress_snapshot() if progress_snapshot is not None else None
-            no_progress = no_progress + 1 if snap is not None and snap == last_progress else 0
-            last_progress = snap
-            if no_progress < _MAX_NO_PROGRESS_PUSHES:
-                goal_pushes += 1
-                sink.emit("goal_push", objective=obj, attempt=goal_pushes)
+        if obj and reason in ("finished", "idle") and goal_reached is not None:
+            if not goal_reached():
+                snap = progress_snapshot() if progress_snapshot is not None else None
+                no_progress = (
+                    no_progress + 1 if snap is not None and snap == last_progress else 0
+                )
+                last_progress = snap
+                if no_progress < _MAX_NO_PROGRESS_PUSHES:
+                    goal_pushes += 1
+                    sink.emit("goal_push", objective=obj, attempt=goal_pushes)
+                    if inbox is None:
+                        inbox = []
+                    inbox.append(_goal_push_message(obj))
+                    continue  # volta a fase ativa SEM standby - a meta ainda nao caiu
+                reason = "blocked"  # insistiu sem progresso: para honesto (meta nao atingida)
+            elif not report_nudged:
+                # OBJETIVO CUMPRIDO: antes de ir para standby, o master DESPACHA o reporter
+                # para consolidar tudo num relatorio profissional e completo. So entao conclui.
+                report_nudged = True
+                sink.emit("report_push", objective=obj)
                 if inbox is None:
                     inbox = []
-                inbox.append(_goal_push_message(obj))
-                continue  # volta a fase ativa SEM standby - a meta ainda nao caiu
-            reason = "blocked"  # insistiu sem progresso: para honesto (meta nao atingida)
+                inbox.append(_report_push_message(obj))
+                continue  # volta a fase ativa para despachar o reporter
         # SESSAO VIVA: nao encerra, nao derruba o sandbox. Fica em standby ate o
         # analista mandar algo pelo chat ou clicar na lixeira (terminate).
         standby_reason = (
@@ -313,6 +321,18 @@ def _goal_push_message(objective: str) -> str:
         "identifique o proximo vetor e DESPACHE um worker pela fase certa ate capturar a "
         "PROVA (ex.: user.txt/root.txt, RCE, acesso) e registra-la como finding com PoC. "
         "So chame finish quando a prova estiver no grafo."
+    )
+
+
+def _report_push_message(objective: str) -> str:
+    """Cobranca ao cumprir a meta: consolidar o relatorio (reporter) antes de concluir."""
+    return (
+        f"OBJETIVO CUMPRIDO: {objective}. Antes de ir para standby, sua ULTIMA acao e "
+        "DESPACHAR um agente `reporter` (agents_graph: create_agent, role=reporter) para "
+        "CONSOLIDAR TODOS os findings num relatorio profissional e completo - cada achado "
+        "com title, severity, cwe, cvss, affected_components, description, impact, poc, "
+        "evidence, recommendation e references, sem lacunas e sem duplicatas. So entre em "
+        "standby/finalize DEPOIS que o reporter devolver o relatorio consolidado."
     )
 
 
@@ -1021,7 +1041,10 @@ _WORKER_LANE: dict[Role, str] = {
         "voce mesmo. Va fundo no SEU vetor, nao abra frentes paralelas. Se o teste foi "
         "DEGRADADO (erro de ferramenta, timeout, shell lento, download truncado), NAO "
         "conclua o vetor como negativo/nao-explotavel: refaca o teste LIMPO antes de "
-        "descartar - um 'nao explotavel' so vale com teste integro."
+        "descartar - um 'nao explotavel' so vale com teste integro. E NUNCA descarte um "
+        "vetor CEGO/OOB (XXE/SSRF cego, injecao armazenada/second-order, parser DOWNSTREAM "
+        "num consumidor/fila/outro servico) por falta de reflexao na resposta: confirme com "
+        "OAST/interactsh e procure o efeito em OUTRO sink antes de concluir negativo."
     ),
     Role.POST_EXPLOIT: (
         "Seu papel e POS-EXPLORACAO a partir de um acesso JA obtido e registrado no "
