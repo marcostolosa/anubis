@@ -1,39 +1,53 @@
-"""Testes de checkpoint/retomada (C-009): resume_run_id continua um run anterior."""
+"""Retomada de engajamento: checkpoint consultavel (`recall`) e bloco de continuidade.
+
+Ao continuar um run, o motor carrega o grafo anterior e injeta o CHECKPOINT do time
+(raciocinio/findings/creds) no goal do master/planner e no contexto dos agentes, que o
+releem com a tool `recall`. Sem retomada, cai no bloco de reteste normal.
+"""
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from anubis.config.settings import Settings
-from anubis.core.runner import ScanRequest, _open_store
-
-
-def test_open_store_retoma_run_existente(tmp_path: Path) -> None:
-    settings = Settings(runs_dir=tmp_path)
-
-    # run inicial + um asset descoberto, persistido
-    s1 = _open_store(settings, ScanRequest(target="http://alvo.local"))
-    s1.add_asset("service", "alvo.local:80")
-    s1.save()
-    run_id = s1.graph.run_id
-
-    # retomada: mesmo run_id, estado preservado, sem recomecar do zero
-    s2 = _open_store(settings, ScanRequest(target="http://alvo.local", resume_run_id=run_id))
-    assert s2.graph.run_id == run_id
-    assert any(a.value == "alvo.local:80" for a in s2.graph.assets.values())
-    # o alvo semeado nao duplica (add_asset deduplica)
-    seeds = [a for a in s2.graph.assets.values() if a.value == "http://alvo.local"]
-    assert len(seeds) == 1
+from anubis.core.runner import ScanRequest, _continuity_block
+from anubis.tools.builtin.recall import recall
+from anubis.tools.context import ToolContext, reset_context, set_context
 
 
-def test_open_store_resume_inexistente_cria_novo(tmp_path: Path) -> None:
-    settings = Settings(runs_dir=tmp_path)
-    s = _open_store(settings, ScanRequest(target="http://x.local", resume_run_id="nao-existe-123"))
-    assert s.graph.run_id != "nao-existe-123"  # fallback: run novo
+def test_recall_devolve_checkpoint() -> None:
+    ctx = ToolContext(prior_checkpoint="CHECKPOINT: SSH como aporter ja obtido.")
+    token = set_context(ctx)
+    try:
+        assert "aporter" in recall()
+    finally:
+        reset_context(token)
 
 
-def test_open_store_sem_resume_cria_novo(tmp_path: Path) -> None:
-    settings = Settings(runs_dir=tmp_path)
-    a = _open_store(settings, ScanRequest(target="http://x.local"))
-    b = _open_store(settings, ScanRequest(target="http://x.local"))
-    assert a.graph.run_id != b.graph.run_id  # cada scan novo tem run_id proprio
+def test_recall_sem_checkpoint() -> None:
+    token = set_context(ToolContext())
+    try:
+        assert "engajamento novo" in recall()
+    finally:
+        reset_context(token)
+
+
+def test_continuity_block_retomada() -> None:
+    req = ScanRequest(
+        target="10.0.0.1",
+        resume_run_id="20261130-prev",
+        prior_context="CHECKPOINT: root do container obtido; falta root.txt.",
+    )
+    block = _continuity_block(req)
+    assert "CONTINUANDO ESTE ENGAJAMENTO" in block
+    assert "nao reinicie o recon" in block.lower()
+    assert "root.txt" in block
+
+
+def test_continuity_block_reteste_sem_resume() -> None:
+    req = ScanRequest(target="10.0.0.1", prior_context="Teste anterior: 2 findings.")
+    block = _continuity_block(req)
+    # Sem resume_run_id: framing de RETESTE, nao de continuacao.
+    assert "CONTINUANDO ESTE ENGAJAMENTO" not in block
+    assert "TESTE ANTERIOR" in block.upper()
+
+
+def test_continuity_block_vazio() -> None:
+    assert _continuity_block(ScanRequest(target="10.0.0.1")) == ""

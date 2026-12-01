@@ -137,6 +137,7 @@ class ScanService:
             if llm_cfg is not None and llm_cfg.configured:
                 inject_env(llm_cfg)
                 settings = apply_to_settings(settings, llm_cfg)
+            resume_run_id, prior_ctx = self._resume_setup(engagement, scan)
             request = ScanRequest(
                 target=scan.target,
                 scope_file=scope_file,
@@ -145,7 +146,8 @@ class ScanService:
                 control_dir=scan_dir,  # cockpit ao vivo: transcript + control + inbox
                 # objetivo do scan (override) ou, se vazio, o do engajamento
                 objective=scan.objective or engagement.objective,
-                prior_context=self._prior_context(engagement, scan),
+                prior_context=prior_ctx,
+                resume_run_id=resume_run_id,
                 source_dir=(
                     Path(scan.source_path)
                     if scan.source_path and Path(scan.source_path).is_dir()
@@ -187,6 +189,105 @@ class ScanService:
                 f"(status: {finding.status.value})"
             )
         return "\n".join(lines)
+
+    # -- retomada (continuar engajamento) ---------------------------------
+    def _resume_setup(self, engagement: Engagement, scan: ScanRun) -> tuple[str | None, str]:
+        """Prepara a retomada: carrega o grafo do run pai e monta o checkpoint do time.
+
+        Sem ``resumed_from`` cai no contexto de reteste normal (findings do ultimo
+        teste no mesmo alvo). Devolve ``(resume_run_id, prior_context)``.
+        """
+        if not scan.resumed_from:
+            return None, self._prior_context(engagement, scan)
+        prior = self._store.get_scan(scan.resumed_from)
+        if prior is None:
+            return None, self._prior_context(engagement, scan)
+        run_id = self._seed_resume_graph(prior, Path(scan.run_dir or self._scan_dir(scan) / "runs"))
+        checkpoint = self._resume_checkpoint(prior)
+        return run_id, (checkpoint or self._prior_context(engagement, scan))
+
+    def _seed_resume_graph(self, prior: ScanRun, new_runs_dir: Path) -> str | None:
+        """Copia o dual-graph do run anterior para o runs_dir do novo run.
+
+        Assim o motor (``_open_store`` com ``resume_run_id``) carrega os assets/tarefas
+        ja descobertos e NAO reexecuta o recon pesado. Devolve o run_id do grafo.
+        """
+        prior_runs = self._scan_dir(prior) / "runs"
+        graphs = sorted(
+            prior_runs.glob("*/graph.json"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if not graphs:
+            return None
+        src = graphs[0].parent
+        dst = Path(new_runs_dir) / src.name
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if not dst.exists():
+                shutil.copytree(src, dst)
+        except OSError:
+            return None
+        return src.name
+
+    def _resume_checkpoint(self, prior: ScanRun) -> str:
+        """Checkpoint do run anterior: findings, assets, notas e raciocinio do time.
+
+        E a 'memoria' que o master/planner/researcher releem (via `recall`) ao
+        continuar, para retomar de onde paramos sem refazer o recon.
+        """
+        when = prior.created_at.date().isoformat()
+        parts: list[str] = [f"CHECKPOINT do run anterior ({when}, scan {prior.id}):"]
+        if prior.objective:
+            parts.append(f"Objetivo (NAO atingido): {prior.objective}")
+
+        findings = self.load_findings(prior)
+        if findings:
+            parts.append(f"\nFINDINGS PROVADOS ({len(findings)}):")
+            for f in findings[:15]:
+                recurso = getattr(f, "affected_components", "") or ""
+                extra = f" | recurso: {recurso}" if recurso else ""
+                parts.append(f"- [{f.severity.value}] {f.title} (status: {f.status.value}){extra}")
+
+        assets, notes = self.discoveries(prior)
+        if assets:
+            parts.append(f"\nASSETS MAPEADOS ({len(assets)}):")
+            for a in assets[:25]:
+                parts.append(f"- {a.kind.value}: {a.value}")
+        if notes:
+            parts.append(f"\nFATOS/NOTAS DO TIME ({len(notes)}):")
+            for note in notes[-30:]:
+                parts.append(f"- {note[:300]}")
+
+        reasoning, last_phase, standby = self._reasoning_highlights(prior)
+        if last_phase:
+            parts.append(f"\nParou na fase: {last_phase}.")
+        if standby:
+            parts.append(f"Ultimo estado do master: {standby[:300]}")
+        if reasoning:
+            parts.append("\nRACIOCINIO RECENTE DO TIME (sala dos agentes):")
+            parts.extend(f"- {line}" for line in reasoning)
+
+        return "\n".join(parts)[:8000]
+
+    def _reasoning_highlights(self, prior: ScanRun) -> tuple[list[str], str, str]:
+        """Extrai do transcript: ultimas falas do time, fase final e estado do master."""
+        events, _ = self.transcript(prior, after=0)
+        msgs: list[str] = []
+        last_phase = ""
+        standby = ""
+        for ev in events:
+            kind = ev.get("kind")
+            if kind == "phase_changed":
+                last_phase = str(ev.get("phase") or "") or last_phase
+            elif kind == "standby":
+                standby = str(ev.get("reason") or "")
+            elif kind == "message":
+                text = ev.get("text")
+                agent = ev.get("agent") or "?"
+                if isinstance(text, str) and text.strip():
+                    msgs.append(f"{agent}: {text.strip()[:280]}")
+        return msgs[-18:], last_phase, standby
 
     def _finalize(self, scan: ScanRun, result: ScanResult) -> None:
         scan.exit_code = result.exit_code

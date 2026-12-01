@@ -16,6 +16,7 @@ from anubis.tools.builtin import (
     load_skill,
     notes,
     read_output,
+    recall,
     shell,
     thinking,
 )
@@ -30,6 +31,7 @@ __all__ = [
     "load_skill",
     "notes",
     "read_output",
+    "recall",
     "shell",
     "thinking",
 ]

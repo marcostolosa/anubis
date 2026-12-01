@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Check,
   ChevronDown,
   Copy,
   MessageSquare,
   PauseCircle,
+  RotateCw,
   Send,
   ShieldAlert,
   ThumbsDown,
@@ -315,6 +316,8 @@ function FindingCard({ finding }: { finding: Finding }) {
 
 export function RunPage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const [resuming, setResuming] = useState(false);
   const [scan, setScan] = useState<ScanRun | null>(null);
   const [graph, setGraph] = useState<GraphView | null>(null);
   const [findings, setFindings] = useState<Finding[]>([]);
@@ -498,6 +501,17 @@ export function RunPage() {
       .finally(() => setSysBusy(false));
   }, [id]);
 
+  // Continuar engajamento: novo run semeado com o grafo + checkpoint deste. O time
+  // retoma de onde parou (sem refazer recon). Navega para o novo run ao criar.
+  const continueEngagement = useCallback(() => {
+    setResuming(true);
+    api
+      .resumeScan(id)
+      .then((next) => navigate(`/scans/${next.id}`))
+      .catch((err) => setError(err instanceof ApiError ? err.message : "falha ao continuar o engajamento"))
+      .finally(() => setResuming(false));
+  }, [id, navigate]);
+
   if (error)
     return (
       <div className="px-8 py-8 text-sm text-sev-critical" role="alert">
@@ -532,10 +546,27 @@ export function RunPage() {
       </Link>
       <header className="mt-2 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
         <div className="min-w-0">
-          <p className="label">Run · modo {scan.scan_mode}</p>
+          <p className="label">
+            Run · modo {scan.scan_mode}
+            {scan.resumed_from && <span className="ml-2 text-gold/80">· continuação</span>}
+          </p>
           <h1 className="mt-1 truncate font-mono text-xl font-semibold text-ink">{scan.target}</h1>
         </div>
-        <StatusPill status={scan.status} />
+        <div className="flex shrink-0 items-center gap-3">
+          {!isLive && (
+            <button
+              type="button"
+              onClick={continueEngagement}
+              disabled={resuming}
+              title="Novo run partindo do grafo e do checkpoint deste (retoma de onde parou)"
+              className="flex items-center gap-1.5 rounded-md bg-gold px-4 py-2 text-sm font-bold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RotateCw className={`h-4 w-4 ${resuming ? "animate-spin" : ""}`} />
+              {resuming ? "Continuando…" : "Continuar engajamento"}
+            </button>
+          )}
+          <StatusPill status={scan.status} />
+        </div>
       </header>
 
       {/* Status strip ao vivo (cockpit): estado + agentes + metricas sempre visiveis. */}

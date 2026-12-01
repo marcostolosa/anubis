@@ -33,7 +33,7 @@ _ROLES_DIR = _PROMPTS_DIR / "roles"
 #: agente possa carregar playbooks conforme o que surge no teste.
 PHASE1_TOOLS: tuple[str, ...] = (
     "thinking", "notes", "load_skill", "shell", "read_output", "proxy_flows", "screenshot",
-    "ask_operator", "finish",
+    "recall", "ask_operator", "finish",
 )
 
 #: Descrição curta de cada papel (injetada no system prompt).
@@ -183,6 +183,10 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             },
         },
         "required": ["name"],
+    },
+    "recall": {
+        "type": "object",
+        "properties": {},
     },
     "screenshot": {
         "type": "object",

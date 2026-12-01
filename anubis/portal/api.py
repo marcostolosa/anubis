@@ -585,6 +585,48 @@ def launch_scan(
     return scan
 
 
+@router.post(
+    "/scans/{scan_id}/resume",
+    response_model=ScanRun,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def resume_scan(
+    scan_id: str,
+    store: PortalStore = Depends(get_store),
+    service: ScanService = Depends(get_service),
+    user: User = Depends(get_current_user),
+) -> ScanRun:
+    """Continua um engajamento: novo run semeado com o grafo e o checkpoint do anterior.
+
+    Retoma de onde o run pai parou (credenciais/acessos/superficie ja descobertos) rumo
+    ao objetivo, sem refazer o recon. O motor carrega o dual-graph do pai e injeta o
+    checkpoint do time (consultavel pelos agentes via `recall`).
+    """
+    prior = store.get_scan(scan_id)
+    if prior is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "scan nao encontrado")
+    engagement = store.get_engagement(prior.engagement_id)
+    if engagement is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "engajamento nao encontrado")
+    # RoE revalidada: nao continua um engajamento fora do escopo/janela.
+    reason = authorize_target(engagement.roe, prior.target)
+    if reason is not None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"autorizacao negada: {reason}")
+    scan = ScanRun(
+        engagement_id=engagement.id,
+        target=prior.target,
+        scan_mode=prior.scan_mode,
+        objective=prior.objective,
+        source_path=prior.source_path,
+        resumed_from=prior.id,
+        created_by=user.id,
+        status=ScanStatus.QUEUED,
+    )
+    store.add_scan(scan)
+    service.launch(engagement, scan)
+    return scan
+
+
 @router.post("/source/upload", response_model=SourceUploadOut)
 async def upload_source(
     file: UploadFile = File(...),

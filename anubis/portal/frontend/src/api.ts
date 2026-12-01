@@ -134,6 +134,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ target, scan_mode: scanMode, source_path: sourcePath }),
     }),
+  resumeScan: (scanId: string) =>
+    request<ScanRun>(`/scans/${scanId}/resume`, { method: "POST" }),
   async uploadSource(file: File): Promise<SourceUpload> {
     const token = getToken();
     const form = new FormData();

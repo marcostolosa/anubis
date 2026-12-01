@@ -867,6 +867,8 @@ class AgentRuntime:
             target_gate=self.root_ctx.target_gate,
             # Egress de OSINT so para o gerente researcher (unico que pesquisa a web).
             allow_web_research=(spawned.role is Role.RESEARCHER),
+            # Checkpoint do engajamento anterior disponivel via `recall` tambem aos workers.
+            prior_checkpoint=self.root_ctx.prior_checkpoint,
             # Canal com o operador: deixa o worker PAUSAR num comando de alto impacto
             # (HITL/CONFIRM) e aguardar aprovacao, em vez de rodar ou falhar fechado.
             events=self.events.bind(spawned.name),

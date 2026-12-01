@@ -34,6 +34,7 @@ export interface ScanRun {
   target: string;
   scan_mode: ScanMode;
   source_path: string | null;
+  resumed_from: string | null;
   status: ScanStatus;
   exit_code: number | null;
   refused_reason: string | null;

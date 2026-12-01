@@ -62,6 +62,10 @@ class ToolContext:
     #: unico que pesquisa a web publica (protegido pelo boundary anti prompt-injection).
     #: Os demais agentes ficam restritos ao alvo in-scope + infra das ferramentas.
     allow_web_research: bool = False
+    #: Checkpoint do engajamento ANTERIOR (ao continuar um run): raciocinio do time,
+    #: findings provados, credenciais/assets e onde o teste parou. A tool ``recall`` o
+    #: devolve para master/researcher/planner consultarem. Vazio = engajamento novo.
+    prior_checkpoint: str = ""
     #: Skills usadas nesta tarefa (injetadas no spawn + carregadas via load_skill),
     #: para a contabilidade de cobertura no finish.
     skills_used: set[str] = field(default_factory=set)

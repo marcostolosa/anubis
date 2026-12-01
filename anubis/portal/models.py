@@ -160,6 +160,9 @@ class ScanRun(BaseModel):
     #: Codigo-fonte do alvo (teste whitebox): caminho no host/container ou dir extraido
     #: de um .zip enviado pelo painel. Vazio = blackbox.
     source_path: str | None = None
+    #: Retomada: id do scan ANTERIOR que este run continua (carrega o grafo e o
+    #: checkpoint do time do run pai). None = scan novo do zero.
+    resumed_from: str | None = None
     status: ScanStatus = ScanStatus.QUEUED
     exit_code: int | None = None
     refused_reason: str | None = None

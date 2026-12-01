@@ -58,16 +58,16 @@ CHEAP_ROLES: frozenset[Role] = frozenset({Role.REPORTER})
 
 ROLE_TOOLS: dict[Role, tuple[str, ...]] = {
     Role.ORCHESTRATOR: (
-        "thinking", "notes", "load_skill", "agents_graph", "graph_tools",
+        "thinking", "notes", "load_skill", "recall", "agents_graph", "graph_tools",
         "ask_operator", "finish",
     ),
     # Planejador: so raciocina e planeja (nao toca o alvo). Le o grafo (graph_tools
-    # view) e entrega o plano ao master no agent_finish; quem despacha e o master.
-    Role.PLANNER: ("thinking", "notes", "load_skill", "graph_tools", "agent_finish"),
+    # view), consulta o checkpoint com `recall` e entrega o plano ao master.
+    Role.PLANNER: ("thinking", "notes", "load_skill", "recall", "graph_tools", "agent_finish"),
     # Pesquisador: OSINT/levantamento. Usa o shell pra pesquisa passiva, registra a
-    # inteligencia no grafo e entrega o brief ao planejador/master no agent_finish.
+    # inteligencia no grafo, consulta o checkpoint com `recall` e entrega o brief.
     Role.RESEARCHER: (
-        "thinking", "notes", "load_skill", "shell", "read_output", "graph_tools",
+        "thinking", "notes", "load_skill", "recall", "shell", "read_output", "graph_tools",
         "agent_finish",
     ),
     Role.RECON: _WORKER_TOOLS,
