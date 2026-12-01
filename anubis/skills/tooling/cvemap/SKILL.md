@@ -53,6 +53,9 @@ Regras de uso:
 - Parta do fingerprint real (whatweb/httpx-toolkit) para escolher produto/versao.
 - Priorize `-kev`/`-ep` (exploracao conhecida) para focar o esforco.
 - Confirme que a versao do alvo esta no range afetado antes de reportar.
+- Achou a CVE mas NAO ha PoC/exploit publico utilizavel? Nao desista nem chute:
+  carregue `patch-diff` e derive a PoC a partir do commit de correcao (compara a
+  versao vulneravel com a corrigida e isola a condicao que o patch fechou).
 
 Em caso de duvida, consulte web_search com o nome da ferramenta e a flag em questao.
 

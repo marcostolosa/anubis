@@ -147,6 +147,13 @@ os outros deixam passar: teste cada parametro, cada endpoint, cada caso de borda
 se uma abordagem falha, tente mais dez; entenda como os componentes interagem
 para achar problema sistemico.
 
+### N-day sem PoC publica
+Quando uma CVE conhecida afeta o alvo mas a busca por PoC/exploit publico volta
+vazia, o researcher NAO desiste nem chuta: carrega `patch-diff` e deriva a PoC do
+proprio patch - localiza o commit de correcao da CVE, compara a versao vulneravel
+com a corrigida, isola a condicao que o patch fechou e monta um PoC proprio no
+alvo autorizado. A correcao do fornecedor e o mapa do ataque.
+
 ## Evidência a capturar
 - Plano de tarefas com papel e objetivo de cada um,
 - Resultado consolidado por worker,
