@@ -369,9 +369,10 @@ function AgentGroup({
     // Bookkeeping do grafo/coordenacao (add_tarefa, add_asset, create_agent, wait...):
     // o resultado ja aparece no GRAFO e nas DESCOBERTAS. No console so poluia.
     if (e.kind === "tool_call" && (e.tool === "graph_tools" || e.tool === "agents_graph")) continue;
-    // Mural do time ([time] ...) e conversa de coordenacao: vai pra Sala dos agentes,
-    // nao pro console (e nao e fala do operador).
-    if (e.kind === "analyst" && (e.text ?? "").startsWith("[time] ")) continue;
+    // A CONVERSA (fala dos agentes, do analista e o mural do time) pertence a Sala
+    // dos agentes, nao ao console. O console e so comando e execucao bruta; o
+    // entendimento/dialogo fica na Sala (AgentChat), sem duplicar.
+    if (e.kind === "message" || e.kind === "analyst") continue;
     let output: string | undefined;
     if (e.kind === "tool_call") {
       const nxt = events[i + 1];
