@@ -19,6 +19,7 @@ from anubis.portal.models import (
     Engagement,
     LLMConfig,
     ScanRun,
+    ScanStatus,
     SysReptorConfig,
     User,
 )
@@ -133,6 +134,32 @@ class PortalStore:
             if engagement_id is not None:
                 scans = [s for s in scans if s.engagement_id == engagement_id]
             return sorted(scans, key=lambda s: s.created_at, reverse=True)
+
+    def reconcile_orphans(self) -> int:
+        """Marca como FAILED os scans presos em RUNNING/QUEUED sem processo vivo.
+
+        Chamado no boot do portal: um reinicio/queda mata o executor, entao qualquer
+        scan ainda 'rodando' no estado e um orfao. Sem isto ele fica 'running' para
+        sempre e o botao 'Continuar engajamento' (so em run finalizado) nunca aparece.
+        """
+        from datetime import UTC, datetime
+
+        stuck = {ScanStatus.RUNNING, ScanStatus.QUEUED}
+        count = 0
+        with self._lock:
+            for scan in self._state.scans.values():
+                if scan.status in stuck:
+                    scan.status = ScanStatus.FAILED
+                    scan.refused_reason = (
+                        "run interrompido (reinicio/queda do portal); "
+                        "use Continuar engajamento para retomar"
+                    )
+                    if scan.finished_at is None:
+                        scan.finished_at = datetime.now(UTC)
+                    count += 1
+            if count:
+                self._flush()
+        return count
 
     # -- config de LLM -----------------------------------------------------
     def get_llm_config(self) -> LLMConfig | None:

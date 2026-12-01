@@ -29,7 +29,12 @@ def create_app(
 ) -> FastAPI:
     """Monta e devolve o app FastAPI do portal."""
     portal_settings = settings or load_portal_settings()
-    store = store or PortalStore(portal_settings.data_dir / "portal.json")
+    if store is None:
+        store = PortalStore(portal_settings.data_dir / "portal.json")
+        # Boot: um reinicio/queda mata o executor, entao scans ainda 'rodando' no
+        # estado sao orfaos. Marca-os como interrompidos para liberar o 'Continuar
+        # engajamento'. So no store real (nao nos injetados pelos testes).
+        store.reconcile_orphans()
     service = service or ScanService(store, portal_settings)
     tokens = SessionTokens(portal_settings.secret_key, portal_settings.session_max_age)
 
