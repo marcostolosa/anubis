@@ -1,9 +1,11 @@
-"""Tool `recall` - consulta o checkpoint de raciocinio do engajamento.
+"""Tool `recall` - consulta TODO o historico/memoria do engajamento.
 
-Ao CONTINUAR um engajamento, o checkpoint do run anterior (raciocinio do time,
-findings provados, credenciais/assets e onde parou) fica disponivel para o master,
-o planner e o researcher relerem a qualquer momento, em vez de refazer o recon.
-A memoria vem do ``ToolContext`` (setada pelo runner na retomada).
+Devolve a memoria do time numa chamada so:
+- o que ja foi PROVADO/mapeado/anotado NESTE run (findings, assets e notas do grafo);
+- o CHECKPOINT do engajamento ANTERIOR, quando este run e uma continuacao.
+
+Serve ao master/planner/researcher para retomar de onde paramos e ao REPORTER para
+consultar tudo e montar o relatorio completo, sem perder contexto.
 """
 
 from __future__ import annotations
@@ -11,16 +13,45 @@ from __future__ import annotations
 from anubis.tools.base import tool
 from anubis.tools.context import current_context
 
+_MAX = 12000
+
 
 @tool(
     "recall",
-    "Consulta o CHECKPOINT do engajamento (memoria do time ao continuar um run): "
-    "raciocinio, findings provados, credenciais/assets e onde o teste parou. Use no "
-    "inicio ao CONTINUAR para retomar de onde paramos, sem refazer recon.",
+    "Consulta TODO o historico do engajamento (memoria do time): findings, assets e "
+    "notas ja levantados neste run + o checkpoint do run anterior (se for continuacao). "
+    "Use para retomar de onde paramos e, no REPORTER, para montar o relatorio completo.",
 )
 def recall() -> str:
     ctx = current_context()
-    cp = (ctx.prior_checkpoint or "").strip()
-    if not cp:
-        return "[recall] sem checkpoint anterior: engajamento novo, comece pelo recon."
-    return cp
+    sections: list[str] = []
+
+    store = getattr(ctx, "store", None)
+    if store is not None:
+        findings = list(store.graph.findings.values())
+        if findings:
+            lines = [f"FINDINGS ATE AGORA ({len(findings)}):"]
+            lines += [
+                f"- [{f.severity.value}] {f.title} (status: {f.status.value})"
+                for f in findings[:30]
+            ]
+            sections.append("\n".join(lines))
+        assets = list(store.graph.assets.values())
+        if assets:
+            lines = [f"ASSETS MAPEADOS ({len(assets)}):"]
+            lines += [f"- {a.kind.value}: {a.value}" for a in assets[:40]]
+            sections.append("\n".join(lines))
+
+    notes = list(ctx.notes)
+    if notes:
+        lines = [f"NOTAS/FATOS DO TIME ({len(notes)}):"]
+        lines += [f"- {n[:300]}" for n in notes[-40:]]
+        sections.append("\n".join(lines))
+
+    checkpoint = (ctx.prior_checkpoint or "").strip()
+    if checkpoint:
+        sections.append("CHECKPOINT DO ENGAJAMENTO ANTERIOR:\n" + checkpoint)
+
+    if not sections:
+        return "[recall] sem historico ainda: engajamento novo, comece pelo recon."
+    return ("HISTORICO DO ENGAJAMENTO (memoria do time):\n\n" + "\n\n".join(sections))[:_MAX]

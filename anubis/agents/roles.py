@@ -73,7 +73,10 @@ ROLE_TOOLS: dict[Role, tuple[str, ...]] = {
     Role.RECON: _WORKER_TOOLS,
     Role.EXPLOIT: _WORKER_TOOLS,
     Role.POST_EXPLOIT: _WORKER_TOOLS,
-    Role.REPORTER: ("thinking", "proxy_flows", "screenshot", "graph_tools", "finish"),
+    # Reporter: consolida o relatorio. `recall` da acesso a TODO o historico do
+    # engajamento (findings/assets/notas do run + checkpoint anterior) para o report
+    # sair completo, sem perder contexto do que o time fez.
+    Role.REPORTER: ("thinking", "recall", "proxy_flows", "screenshot", "graph_tools", "finish"),
     Role.RETESTER: (
         "thinking", "notes", "shell", "read_output", "proxy_flows", "screenshot",
         "graph_tools", "agent_finish",

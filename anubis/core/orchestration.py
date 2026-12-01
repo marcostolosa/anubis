@@ -328,7 +328,9 @@ def _report_push_message(objective: str) -> str:
     """Cobranca ao cumprir a meta: consolidar o relatorio (reporter) antes de concluir."""
     return (
         f"OBJETIVO CUMPRIDO: {objective}. Antes de ir para standby, sua ULTIMA acao e "
-        "DESPACHAR um agente `reporter` (agents_graph: create_agent, role=reporter) para "
+        "DESPACHAR um agente `reporter` (agents_graph: create_agent, role=reporter). Na "
+        "tarefa dele, instrua a COMECAR chamando `recall` para puxar TODO o historico do "
+        "engajamento (findings, assets, notas e o checkpoint anterior) e so entao "
         "CONSOLIDAR TODOS os findings num relatorio profissional e completo - cada achado "
         "com title, severity, cwe, cvss, affected_components, description, impact, poc, "
         "evidence, recommendation e references, sem lacunas e sem duplicatas. So entre em "
