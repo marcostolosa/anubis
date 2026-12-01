@@ -33,6 +33,24 @@ e voce precisa de um fio condutor ponta a ponta em vez de uma tecnica isolada.
 5. **Relatorio.** Consolide os findings com CVSS, classe OWASP e evidencia, e
    exporte.
 
+## Coordenação (raias de ataque)
+Ao paralelizar agentes, cada um recebe uma RAIA disjunta - nunca dois na mesma.
+Regras obrigatorias (o master aplica ao despachar; o worker aplica ao agir):
+- **Uma raia de credencial por serviço.** No maximo UM agente fazendo brute/spray
+  contra um mesmo (host, porta, servico) por vez. Dois brute iguais ao mesmo tempo
+  esgotam recurso do operador e podem causar lockout/DoS/degradacao do alvo - e
+  nao ganham velocidade. Proibido.
+- **Raias disjuntas no spawn.** Nao crie dois agentes cujas raias se sobrepoem (ex.:
+  um "brute SSH" e um "brute RDP" que acabam os dois sprayando SSH nos mesmos
+  usuarios). Defina alvo/porta/servico de cada agente de forma que nao colidam, e
+  um agente NAO migra para a raia de outro (um agente de RDP nao faz brute SSH).
+- **Reivindicar antes de disparar.** Antes de iniciar brute/spray, o agente ANUNCIA
+  a raia no mural do time (host, porta, tipo) e CHECA se ja ha reivindicacao ativa.
+  Se houver, coordena (divide o espaco de usuario/senha) em vez de duplicar.
+- **Skills obrigatorias por tipo.** Todo agente de exploit/brute/fuzzing nasce com
+  `sandbox-ops` (nao derrubar o proprio shell ao parar jobs) e `wordlists` (paths
+  fixos no sandbox; nao procurar nem reextrair rockyou).
+
 ## Evidência a capturar
 Para cada finding: o par requisicao/resposta HTTP verbatim, os passos de
 reproducao e um PoC executavel.

@@ -21,6 +21,9 @@ interativos.
   precisa estar in-scope antes de qualquer comando.
 - Sandbox ativo; proxy de evidência de pé quando houver tráfego HTTP.
 - Perfil de ruído e budget definidos (``quiet``/``balanced``/``aggressive``).
+- Carregue `wordlists`: as listas (`common.txt`, `raft-medium-directories.txt`,
+  subdominios DNS, etc.) ja estao em caminhos fixos no sandbox - use-os, nao saia
+  procurando onde ficam.
 
 ## Procedimento
 Docs oficiais:

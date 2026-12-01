@@ -131,6 +131,16 @@ Nao sobrecarregue um unico agente com varios tipos de vulnerabilidade: cada um
 foca numa area ou tipo especifico, formando um enxame paralelo que cobre todos os
 angulos.
 
+**Raias disjuntas (obrigatorio).** Enxame paralelo NAO e trabalho duplicado. Cada
+agente recebe uma raia que nao colide com a de outro. Em ataque de credencial:
+no maximo UM agente por (host, porta, servico) fazendo brute/spray - dois brute
+iguais ao mesmo tempo saturam o sandbox e arriscam lockout/DoS no alvo, sem ganho
+de velocidade. Um agente de uma porta nao migra para o brute de outra. Antes de
+disparar, o agente reivindica a raia no mural do time e checa se ja ha
+reivindicacao ativa; se houver, divide o espaco em vez de repetir. Todo agente de
+brute/fuzzing nasce com as skills `sandbox-ops` (parar jobs sem matar o proprio
+shell) e `wordlists` (caminhos fixos no sandbox, sem reextrair rockyou).
+
 ### Mentalidade
 Implacavel, criativo, paciente, minucioso, persistente. O objetivo e achar o que
 os outros deixam passar: teste cada parametro, cada endpoint, cada caso de borda;

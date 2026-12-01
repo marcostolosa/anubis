@@ -21,6 +21,9 @@ para brute. Para SMB/AD prefira o `nxc` (valida sem travar). `medusa` e a altern
 - Engajamento com escopo e autorizacao validos (``anubis.guard.scope``); o host in-scope
   e o brute EXPLICITAMENTE autorizado (risco de lockout/DoS).
 - `hydra` no sandbox. Confirme com `hydra -h`.
+- Carregue `wordlists` (os caminhos ja estao fixos na imagem; NAO monte lista do zero
+  nem reextraia rockyou) e `sandbox-ops` (rodar/parar o brute em background sem matar
+  o proprio shell com `pkill -f`).
 - Antes de brutar AD/Windows, cheque a politica de senha (`nxc ... --pass-pol`) para o lockout.
 
 ## Procedimento
@@ -39,6 +42,10 @@ Regras de uso:
 - Comece com POUCAS threads (`-t 1..4`) e liste a politica de senha antes: lockout e DoS.
 - Use `-f` para parar ao achar; registre toda tentativa; pare se o servico degradar.
 - Senha reutilizada/padrao e o alvo, nao wordlist gigante as cegas num servico de producao.
+- UMA raia por servico: NUNCA rode dois brute/spray contra o mesmo (host, porta, servico)
+  ao mesmo tempo (o seu e o de outro agente). Anuncie a raia no mural do time e cheque se
+  ja ha reivindicacao ativa ANTES de disparar; se houver, coordene (divida o espaco) em
+  vez de duplicar - brute duplicado so dobra o risco de lockout/DoS, nao a velocidade.
 
 ## Evidência a capturar
 - A linha de sucesso do Hydra (host/servico/usuario; sem expor a senha em claro no
