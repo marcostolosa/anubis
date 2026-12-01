@@ -3,6 +3,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Check,
   ChevronDown,
+  CircleCheck,
+  CircleHelp,
+  CircleSlash,
   Copy,
   MessageSquare,
   PauseCircle,
@@ -180,11 +183,14 @@ const SEV_MODERN: Record<Severity, { label: string; bar: string; pill: string }>
   low: { label: "Baixa", bar: "bg-sev-low", pill: "bg-sev-low/15 text-sev-low" },
   info: { label: "Info", bar: "bg-ink-faint", pill: "bg-surface-raised text-ink-muted" },
 };
-const STATUS_PILL: Record<string, { label: string; cls: string }> = {
-  verified: { label: "Confirmado", cls: "bg-ok/15 text-ok" },
-  reproducible: { label: "Reproduzível", cls: "bg-ok/15 text-ok" },
-  unverified: { label: "Não verificado", cls: "bg-surface-raised text-ink-muted" },
-  false_positive: { label: "Falso-positivo", cls: "bg-surface-raised text-ink-faint" },
+// Status do finding como ICONE (nao poluir com texto em cada linha): check quando
+// provado/reproduzivel, interrogacao quando ainda nao verificado, e "slash" p/ falso-
+// positivo. O label vira title+aria-label (acessibilidade: icone nunca sem rotulo).
+const STATUS_ICON: Record<string, { Icon: typeof CircleCheck; cls: string; label: string }> = {
+  verified: { Icon: CircleCheck, cls: "text-ok", label: "Confirmado" },
+  reproducible: { Icon: CircleCheck, cls: "text-ok", label: "Reproduzível" },
+  unverified: { Icon: CircleHelp, cls: "text-ink-faint", label: "Não verificado" },
+  false_positive: { Icon: CircleSlash, cls: "text-ink-faint", label: "Falso-positivo" },
 };
 
 function FindingTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
@@ -207,7 +213,7 @@ function FindingCard({ finding }: { finding: Finding }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const sev = SEV_MODERN[finding.severity];
-  const status = STATUS_PILL[finding.status] ?? { label: finding.status, cls: "bg-surface-raised text-ink-muted" };
+  const status = STATUS_ICON[finding.status] ?? { Icon: CircleHelp, cls: "text-ink-faint", label: finding.status };
   const tabs: Array<{ key: FindTab; label: string }> = [];
   if (finding.description) tabs.push({ key: "impacto", label: "Impacto" });
   if (finding.poc) tabs.push({ key: "poc", label: "Reprodução" });
@@ -255,7 +261,9 @@ function FindingCard({ finding }: { finding: Finding }) {
         <ChevronDown className={`h-4 w-4 shrink-0 text-ink-faint transition ${open ? "" : "-rotate-90"}`} />
         <h3 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{finding.title}</h3>
         <span className="flex shrink-0 items-center gap-1.5">
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.cls}`}>{status.label}</span>
+          <span role="img" title={status.label} aria-label={status.label} className="flex shrink-0 items-center">
+            <status.Icon className={`h-4 w-4 ${status.cls}`} aria-hidden />
+          </span>
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${sev.pill}`}>
             {finding.cvss != null ? `${finding.cvss.toFixed(1)} ${sev.label}` : sev.label}
           </span>
