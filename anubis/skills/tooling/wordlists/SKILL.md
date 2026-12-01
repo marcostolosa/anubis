@@ -19,7 +19,14 @@ enumeracao/spray de usuario, ou crack offline de hash. Carregue esta skill ANTES
 de rodar `ls` procurando wordlist ou de extrair rockyou: os caminhos abaixo sao
 fixos na imagem do sandbox. Nao gaste comando cacando, nao reextraia nada.
 
-## Mapa fixo (caminhos reais, ja na imagem)
+## Pré-requisitos / escopo
+- Sandbox ativo. As wordlists ja vem na imagem: nada para baixar, clonar ou extrair.
+- Para brute de rede, carregue tambem `hydra` (taxa/lockout) e `sandbox-ops` (rodar
+  e parar o job em background sem matar o proprio shell).
+
+## Procedimento
+
+### Mapa fixo (caminhos reais, ja na imagem)
 Base das listas: **`/usr/share/seclists`** (SecLists, checkout enxuto).
 
 Credenciais:
@@ -46,10 +53,7 @@ Avisos (erros comuns que custam comando a toa):
   procurando outro caminho.
 - Precisou confirmar um path? `ls /usr/share/seclists/<pasta>` resolve em 1 comando.
 
-## Ferramentas e receitas
-Antes do brute de rede carregue tambem `hydra` (taxa/lockout) e `sandbox-ops`
-(rodar/parar job em background sem matar o proprio shell).
-
+### Ferramentas e receitas
 ```
 # content discovery / fuzzing (ffuf)
 ffuf -w /usr/share/seclists/Discovery/Web-Content/common.txt:FUZZ -u http://<alvo>/FUZZ -mc 200,204,301,302,401,403
@@ -67,7 +71,7 @@ john --wordlist=/usr/share/seclists/Passwords/Leaked-Databases/rockyou.txt hash.
 hashcat -m <modo> -a 0 hash.txt /usr/share/seclists/Passwords/Leaked-Databases/rockyou.txt
 ```
 
-Regras:
+### Regras
 - Priorize: senha provavel/padrao e a fatia `rockyou-NN` pequena ANTES da rockyou
   completa. Rockyou inteira as cegas num servico online e lento e barulhento.
 - Spray de uma senha por muitos usuarios (password spray) antes de muitas senhas
