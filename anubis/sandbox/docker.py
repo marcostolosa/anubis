@@ -121,6 +121,11 @@ class Sandbox:
                 security_opt=["no-new-privileges:true"],
                 mem_limit=self.settings.memory_limit,
                 pids_limit=self.settings.pids_limit,
+                # tini como PID 1: colhe os zumbis. Sem isto, com `sleep` em PID 1,
+                # processo orfao morto (Xvfb/xfreerdp/tesseract do brute force RDP)
+                # vira zumbi que ninguem reap, o cgroup pids satura e o container
+                # para de forkar (fork: exit 125). Com init, PID morto some de verdade.
+                init=True,
                 environment=environment or None,
                 extra_hosts=extra_hosts or None,
                 labels={

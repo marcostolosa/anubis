@@ -134,6 +134,8 @@ def test_start_cria_rede_e_aplica_limites(monkeypatch: pytest.MonkeyPatch) -> No
     assert client.containers.kwargs["pids_limit"] == 128
     assert client.containers.kwargs["cap_drop"] == ["ALL"]
     assert client.containers.kwargs["cap_add"] == ["NET_RAW", "NET_ADMIN"]
+    # tini como PID 1: reap de zumbis (senao o cgroup pids satura com orfaos do RDP).
+    assert client.containers.kwargs["init"] is True
 
 
 def test_start_falha_se_rede_ausente_e_autocreate_desligado(

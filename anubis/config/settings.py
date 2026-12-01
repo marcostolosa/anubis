@@ -110,7 +110,7 @@ class SandboxSettings(BaseSettings):
         ),
     )
     memory_limit: str = Field("2g", description="Limite de memória por sandbox Docker.")
-    pids_limit: int = Field(512, ge=64, description="Limite de processos por sandbox.")
+    pids_limit: int = Field(2048, ge=64, description="Limite de processos por sandbox.")
     ephemeral: bool = Field(True, description="Descartar o container ao fim do scan.")
 
 
