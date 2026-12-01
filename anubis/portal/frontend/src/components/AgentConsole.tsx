@@ -373,6 +373,8 @@ function AgentGroup({
     // dos agentes, nao ao console. O console e so comando e execucao bruta; o
     // entendimento/dialogo fica na Sala (AgentChat), sem duplicar.
     if (e.kind === "message" || e.kind === "analyst") continue;
+    // Raciocinio (thinking) tambem e entendimento, nao comando: vai pra Sala dos agentes.
+    if (e.kind === "tool_call" && e.tool === "thinking") continue;
     let output: string | undefined;
     if (e.kind === "tool_call") {
       const nxt = events[i + 1];

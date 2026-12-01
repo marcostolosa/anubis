@@ -19,7 +19,7 @@ interface Bubble {
   side: Side;
   sender: string;
   color: string;
-  tone: "normal" | "ask" | "fail" | "done";
+  tone: "normal" | "ask" | "fail" | "done" | "think";
   text: string;
   ts: string;
   md: boolean; // renderiza o corpo como Markdown (falas dos agentes/operador)
@@ -61,6 +61,16 @@ function parseSummary(args?: string): string {
   try {
     const v = JSON.parse(args) as Record<string, unknown>;
     return String(v.summary ?? v.outcome ?? "");
+  } catch {
+    return "";
+  }
+}
+
+function parseThought(args?: string): string {
+  if (!args) return "";
+  try {
+    const v = JSON.parse(args) as Record<string, unknown>;
+    return String(v.thought ?? v.content ?? "");
   } catch {
     return "";
   }
@@ -119,6 +129,11 @@ function toBubble(ev: TranscriptEvent, i: number): Bubble | null {
     case "agent_fail":
       return mk(`falhou: ${clip(ev.summary ?? ev.reason ?? "", 300)}`, "fail");
     case "tool_call":
+      if (ev.tool === "thinking") {
+        // Raciocinio do agente: entra como fala (balao de "raciocinio") na Sala.
+        const t = parseThought(ev.args);
+        return t ? mk(clip(t), "think", true) : null;
+      }
       if (ev.tool === "agent_finish") {
         const s = parseSummary(ev.args);
         return mk(`concluiu${s ? `: ${clip(s, 300)}` : ""}`, "done", !!s);
@@ -147,6 +162,7 @@ const TONE_RING: Record<Bubble["tone"], string> = {
   ask: "border-gold/50",
   fail: "border-sev-critical/50",
   done: "border-ok/40",
+  think: "border-dashed border-line/50",
 };
 
 function BubbleView({ b, sameAsPrev }: { b: Bubble; sameAsPrev: boolean }) {
@@ -169,7 +185,11 @@ function BubbleView({ b, sameAsPrev }: { b: Bubble; sameAsPrev: boolean }) {
         )}
         <div
           className={`rounded-lg border px-2.5 py-1.5 text-[12px] leading-snug ${TONE_RING[b.tone]} ${
-            right ? "bg-gold/10 text-ink" : "bg-surface/60 text-ink-muted"
+            b.tone === "think"
+              ? "bg-surface/25 italic text-ink-faint"
+              : right
+                ? "bg-gold/10 text-ink"
+                : "bg-surface/60 text-ink-muted"
           }`}
         >
           {b.md ? (
