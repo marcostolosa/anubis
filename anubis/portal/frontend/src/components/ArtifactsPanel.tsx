@@ -376,7 +376,10 @@ function isTargetHost(host: string, targetHost: string): boolean {
   return false;
 }
 
-type StatusFilter = "all" | "2xx" | "3xx";
+// "ok" = 2xx-3xx (padrao, sucesso+redirect); "all" = TUDO, inclui 4xx/5xx e
+// requests sem resposta (alvo recusou/timeout) - essencial para ver as tentativas
+// ao alvo que nao voltaram 2xx.
+type StatusFilter = "ok" | "2xx" | "3xx" | "all";
 
 /** Folha da arvore: uma request (metodo + status + query + tamanho). */
 function FlowRow({
@@ -505,7 +508,7 @@ export function ArtifactsPanel({
   const [stale, setStale] = useState(false);
   const [openFlow, setOpenFlow] = useState<FlowSummary | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ok");
   const [onlyTarget, setOnlyTarget] = useState(false);
   const [shotPage, setShotPage] = useState(0);
   const targetHost = useMemo(() => hostOf(target), [target]);
@@ -544,13 +547,17 @@ export function ArtifactsPanel({
   const pagedShots = shots.slice(curShotPage * SHOTS_PER_PAGE, (curShotPage + 1) * SHOTS_PER_PAGE);
   const hasDetail = flows?.has_detail ?? false;
   const totalBytes = data?.flows.bytes ?? 0;
-  // So respostas 2xx-3xx (sucesso + redirect); 4xx/5xx sao ruido no recon. Depois
-  // aplica o filtro de status (2xx | 3xx) e o "so alvo" (dominios/vhosts do alvo).
-  // Ordem cronologica (como foram feitas); o backend ja entrega assim.
+  const rawCount = flows?.flows?.length ?? 0;
+  // Filtro por status: "ok" = 2xx-3xx (padrao), "2xx", "3xx", e "all" = TUDO
+  // (inclui 4xx/5xx e requests SEM resposta - alvo recusou/timeout). O "all" e o
+  // que deixa ver as tentativas ao alvo que nao voltaram 2xx. Depois o "so alvo"
+  // (dominios/vhosts do alvo). Ordem cronologica (o backend ja entrega assim).
   const flowList = useMemo(() => {
-    let out = (flows?.flows ?? []).filter((f) => f.status != null && f.status >= 200 && f.status < 400);
-    if (statusFilter === "2xx") out = out.filter((f) => f.status! < 300);
-    else if (statusFilter === "3xx") out = out.filter((f) => f.status! >= 300);
+    let out = flows?.flows ?? [];
+    if (statusFilter === "ok") out = out.filter((f) => f.status != null && f.status >= 200 && f.status < 400);
+    else if (statusFilter === "2xx") out = out.filter((f) => f.status != null && f.status >= 200 && f.status < 300);
+    else if (statusFilter === "3xx") out = out.filter((f) => f.status != null && f.status >= 300 && f.status < 400);
+    // "all": sem corte de status (mostra 4xx/5xx e sem-resposta tambem).
     if (onlyTarget && targetHost) out = out.filter((f) => isTargetHost(hostOf(f.url), targetHost));
     return out;
   }, [flows, statusFilter, onlyTarget, targetHost]);
@@ -619,7 +626,7 @@ export function ArtifactsPanel({
             <Network className="h-3.5 w-3.5 text-cyan" />
             <p className="label">Historico HTTP</p>
             <div className="flex items-center gap-1 rounded-md border border-line bg-base/40 p-0.5">
-              {(["all", "2xx", "3xx"] as StatusFilter[]).map((s) => (
+              {(["ok", "2xx", "3xx", "all"] as StatusFilter[]).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -628,7 +635,7 @@ export function ArtifactsPanel({
                     statusFilter === s ? "bg-cyan/20 text-cyan" : "text-ink-faint hover:text-ink-muted"
                   }`}
                 >
-                  {s === "all" ? "2xx-3xx" : s}
+                  {s === "ok" ? "2xx-3xx" : s === "all" ? "tudo" : s}
                 </button>
               ))}
             </div>
@@ -648,9 +655,20 @@ export function ArtifactsPanel({
           </div>
 
           {flowList.length === 0 ? (
-            <p className="px-1 text-xs text-ink-faint">
-              Nenhuma requisicao capturada ainda pelo proxy de evidencia.
-            </p>
+            rawCount > 0 && statusFilter !== "all" ? (
+              <button
+                type="button"
+                onClick={() => setStatusFilter("all")}
+                className="px-1 text-left text-xs text-ink-faint underline-offset-2 hover:text-ink-muted hover:underline"
+              >
+                Nenhuma resposta 2xx-3xx neste filtro. {rawCount} requisicao(oes) capturada(s) pelo proxy
+                (ex.: o alvo recusou a conexao ou devolveu erro). Clique para ver em "tudo".
+              </button>
+            ) : (
+              <p className="px-1 text-xs text-ink-faint">
+                Nenhuma requisicao capturada ainda pelo proxy de evidencia.
+              </p>
+            )
           ) : (
             <FlowTree flows={flowList} clickable={hasDetail} onOpen={setOpenFlow} />
           )}
