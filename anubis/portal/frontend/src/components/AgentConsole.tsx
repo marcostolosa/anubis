@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bot,
@@ -20,7 +20,6 @@ import {
   Wrench,
 } from "lucide-react";
 
-import { api, ApiError } from "../api";
 import type { TranscriptEvent } from "../types";
 import { Markdown } from "./Markdown";
 
@@ -445,23 +444,18 @@ function buildTree(events: TranscriptEvent[]): { name: string; events: Transcrip
 }
 
 export function AgentConsole({
-  scanId,
   live,
   events,
   stale = false,
   filterAgent = null,
   onClearFilter,
 }: {
-  scanId: string;
   live: boolean;
   events: TranscriptEvent[];
   stale?: boolean;
   filterAgent?: string | null;
   onClearFilter?: () => void;
 }) {
-  const [draft, setDraft] = useState("");
-  const [target, setTarget] = useState("master");
-  const [notice, setNotice] = useState<string | null>(null);
   const [following, setFollowing] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
@@ -488,29 +482,8 @@ export function AgentConsole({
     if (el) el.scrollTop = el.scrollHeight;
   }
 
-  // Ao clicar num agente no grafo, mira a mensagem nele por padrao.
-  useEffect(() => {
-    if (filterAgent && filterAgent !== "orchestrator") setTarget(filterAgent);
-  }, [filterAgent]);
-
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text) return;
-    setDraft("");
-    try {
-      await api.sendMessage(scanId, text, target);
-    } catch (err) {
-      setNotice(err instanceof ApiError ? err.message : "falha ao enviar");
-    }
-  }
-
   const tree = buildTree(events);
   const shown = filterAgent ? tree.filter((g) => g.name === filterAgent) : tree;
-  // Destinos possiveis: master + agentes vistos no console (exceto o proprio master).
-  const workerNames = tree
-    .map((g) => g.name)
-    .filter((n) => n !== "orchestrator" && n !== "system" && n !== "operator");
 
   return (
     <section className="panel flex min-w-0 flex-col overflow-hidden p-0">
@@ -571,41 +544,6 @@ export function AgentConsole({
         )}
       </div>
 
-      {notice && (
-        <p className="border-t border-line bg-surface-raised px-4 py-1.5 text-[11px] text-ink-muted">
-          {notice}
-        </p>
-      )}
-
-      {live && (
-        <form onSubmit={send} className="flex items-center gap-2 border-t border-line p-2.5">
-          <select
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            className="field w-auto shrink-0 text-xs"
-            aria-label="Direcionar para"
-            title="Direcionar ao vivo para"
-          >
-            <option value="master">Master</option>
-            <option value="todos">Todos</option>
-            {workerNames.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={`Direcionar ${target === "master" ? "o master" : target === "todos" ? "todos os agentes" : target} ao vivo...`}
-            className="field flex-1 text-xs"
-            aria-label="Direcionar os agentes ao vivo"
-          />
-          <button type="submit" className="btn-primary px-3 py-1.5 text-xs" disabled={!draft.trim()}>
-            Enviar
-          </button>
-        </form>
-      )}
     </section>
   );
 }

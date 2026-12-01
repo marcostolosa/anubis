@@ -677,7 +677,6 @@ export function RunPage() {
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <div className="min-w-0 rounded-lg ring-1 ring-gold/25">
           <AgentConsole
-            scanId={scan.id}
             live={isLive}
             events={events}
             stale={stale}
@@ -685,7 +684,7 @@ export function RunPage() {
             onClearFilter={() => setSelectedAgent(null)}
           />
         </div>
-        <AgentChat events={events} live={isLive} />
+        <AgentChat events={events} live={isLive} scanId={scan.id} filterAgent={selectedAgent} />
       </div>
 
       {/* Graph of Agents (mapa mental) - expansivel */}
@@ -724,7 +723,12 @@ export function RunPage() {
       </section>
 
       <div className="mt-6">
-        <ArtifactsPanel scanId={scan.id} live={isLive} target={scan.target} />
+        <ArtifactsPanel
+          scanId={scan.id}
+          live={isLive}
+          target={scan.target}
+          resumedFrom={scan.resumed_from}
+        />
       </div>
 
       {/* Descobertas (assets + notas) junto do bloco de resultados/findings. */}

@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { MessagesSquare } from "lucide-react";
 
+import { api, ApiError } from "../api";
 import type { TranscriptEvent } from "../types";
 import { Markdown } from "./Markdown";
 
@@ -206,9 +207,49 @@ function BubbleView({ b, sameAsPrev }: { b: Bubble; sameAsPrev: boolean }) {
   );
 }
 
-export function AgentChat({ events, live }: { events: TranscriptEvent[]; live: boolean }) {
+export function AgentChat({
+  events,
+  live,
+  scanId,
+  filterAgent = null,
+}: {
+  events: TranscriptEvent[];
+  live: boolean;
+  scanId: string;
+  filterAgent?: string | null;
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
+  const [draft, setDraft] = useState("");
+  const [target, setTarget] = useState("master");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Destinos possiveis: master + agentes vistos na conversa (fala com quem quiser).
+  const workerNames = useMemo(() => {
+    const seen = new Set<string>();
+    for (const ev of events) {
+      const a = ev.agent;
+      if (a && a !== "orchestrator" && a !== "system" && a !== "operator") seen.add(a);
+    }
+    return [...seen];
+  }, [events]);
+
+  // Ao clicar num agente no grafo, mira a mensagem nele por padrao.
+  useEffect(() => {
+    if (filterAgent && filterAgent !== "orchestrator") setTarget(filterAgent);
+  }, [filterAgent]);
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    setDraft("");
+    try {
+      await api.sendMessage(scanId, text, target);
+    } catch (err) {
+      setNotice(err instanceof ApiError ? err.message : "falha ao enviar");
+    }
+  }
 
   const bubbles: Bubble[] = [];
   for (let i = 0; i < events.length; i++) {
@@ -254,6 +295,40 @@ export function AgentChat({ events, live }: { events: TranscriptEvent[]; live: b
           ))
         )}
       </div>
+      {notice && (
+        <p className="border-t border-line bg-surface-raised px-4 py-1.5 text-[11px] text-ink-muted">
+          {notice}
+        </p>
+      )}
+      {live && (
+        <form onSubmit={send} className="flex items-center gap-2 border-t border-line p-2.5">
+          <select
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            className="field w-auto shrink-0 text-xs"
+            aria-label="Direcionar para"
+            title="Direcionar ao vivo para"
+          >
+            <option value="master">Master</option>
+            <option value="todos">Todos</option>
+            {workerNames.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={`Direcionar ${target === "master" ? "o master" : target === "todos" ? "todos os agentes" : target} ao vivo...`}
+            className="field flex-1 text-xs"
+            aria-label="Direcionar os agentes ao vivo"
+          />
+          <button type="submit" className="btn-primary px-3 py-1.5 text-xs" disabled={!draft.trim()}>
+            Enviar
+          </button>
+        </form>
+      )}
     </section>
   );
 }

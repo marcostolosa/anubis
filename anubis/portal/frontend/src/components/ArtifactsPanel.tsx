@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Camera, Check, ChevronLeft, ChevronRight, Copy, Globe, Network, X } from "lucide-react";
 
 import { api, fetchArtifactBlobUrl } from "../api";
-import type { Artifacts, FlowDetail, FlowList, FlowSummary } from "../types";
+import type { FlowDetail, FlowSummary } from "../types";
+
+/** Um print com o run (scanId) de onde veio: na continuacao juntamos a evidencia
+ *  do run atual com a dos runs pais, entao cada print sabe de qual run buscar. */
+type Shot = { scanId: string; name: string };
+/** Uma request do historico HTTP com o run de onde veio (mesma logica dos prints). */
+type FlowItem = FlowSummary & { scanId: string };
 
 /** Host e path de uma URL (com fallback robusto se nao parsear). */
 function hostOf(url: string): string {
@@ -94,26 +100,26 @@ function CopyBtn({ text }: { text: string }) {
 /** Lightbox na propria tela (nao abre aba nova). Navega entre os prints com as
  *  setas ‹ › (ou as teclas ←/→), sem precisar fechar e reabrir cada um. */
 function Lightbox({
-  scanId,
-  name,
-  names,
+  shots,
+  index,
   onNavigate,
   onClose,
 }: {
-  scanId: string;
-  name: string;
-  names: string[];
-  onNavigate: (name: string) => void;
+  shots: Shot[];
+  index: number;
+  onNavigate: (index: number) => void;
   onClose: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
-  const idx = names.indexOf(name);
-  const prev = idx > 0 ? names[idx - 1] : null;
-  const next = idx >= 0 && idx < names.length - 1 ? names[idx + 1] : null;
+  const cur = shots[index];
+  const name = cur?.name ?? "";
+  const prev = index > 0 ? index - 1 : null;
+  const next = index >= 0 && index < shots.length - 1 ? index + 1 : null;
   useEffect(() => {
+    if (!cur) return;
     let obj: string | null = null;
     let dead = false;
-    fetchArtifactBlobUrl(scanId, name)
+    fetchArtifactBlobUrl(cur.scanId, cur.name)
       .then((u) => {
         if (dead) {
           URL.revokeObjectURL(u);
@@ -127,13 +133,13 @@ function Lightbox({
       dead = true;
       if (obj) URL.revokeObjectURL(obj);
     };
-  }, [scanId, name]);
+  }, [cur?.scanId, cur?.name]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      else if (e.key === "ArrowLeft" && prev) onNavigate(prev);
-      else if (e.key === "ArrowRight" && next) onNavigate(next);
+      else if (e.key === "ArrowLeft" && prev != null) onNavigate(prev);
+      else if (e.key === "ArrowRight" && next != null) onNavigate(next);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -147,9 +153,9 @@ function Lightbox({
       <div className="mb-2 flex w-full max-w-5xl items-center justify-between">
         <span className="truncate font-mono text-xs text-ink-muted">{name}</span>
         <div className="flex items-center gap-2">
-          {names.length > 1 && (
+          {shots.length > 1 && (
             <span className="font-mono text-[11px] text-ink-faint">
-              {idx + 1} / {names.length}
+              {index + 1} / {shots.length}
             </span>
           )}
           <button type="button" onClick={onClose} className="btn-quiet p-1.5" aria-label="Fechar">
@@ -157,7 +163,7 @@ function Lightbox({
           </button>
         </div>
       </div>
-      {prev && (
+      {prev != null && (
         <button
           type="button"
           onClick={(e) => {
@@ -170,7 +176,7 @@ function Lightbox({
           <ChevronLeft className="h-6 w-6" />
         </button>
       )}
-      {next && (
+      {next != null && (
         <button
           type="button"
           onClick={(e) => {
@@ -411,21 +417,21 @@ function FlowRow({
 }
 
 /** Historico HTTP em arvore: dominio -> endpoint -> requests (em ordem cronologica). */
-function FlowTree({
+function FlowTree<T extends FlowSummary>({
   flows,
   clickable,
   onOpen,
 }: {
-  flows: FlowSummary[];
+  flows: T[];
   clickable: boolean;
-  onOpen: (f: FlowSummary) => void;
+  onOpen: (f: T) => void;
 }) {
   // Dominio aberto por padrao; endpoint colapsado (operador expande o que quiser).
   const [closedHosts, setClosedHosts] = useState<Set<string>>(new Set());
   const [openPaths, setOpenPaths] = useState<Set<string>>(new Set());
 
   const groups = useMemo(() => {
-    const m = new Map<string, Map<string, FlowSummary[]>>();
+    const m = new Map<string, Map<string, T[]>>();
     for (const f of flows) {
       const h = hostOf(f.url);
       const p = pathOf(f.url);
@@ -481,8 +487,13 @@ function FlowTree({
                       </span>
                     </button>
                     {open &&
-                      list.map((f) => (
-                        <FlowRow key={f.index} flow={f} clickable={clickable} onOpen={() => onOpen(f)} />
+                      list.map((f, i) => (
+                        <FlowRow
+                          key={`${key}:${f.index}:${i}`}
+                          flow={f}
+                          clickable={clickable}
+                          onOpen={() => onOpen(f)}
+                        />
                       ))}
                   </div>
                 );
@@ -498,35 +509,88 @@ export function ArtifactsPanel({
   scanId,
   live,
   target = "",
+  resumedFrom = null,
 }: {
   scanId: string;
   live: boolean;
   target?: string;
+  /** Run pai (resumed_from): numa continuacao, a evidencia dele e agregada aqui. */
+  resumedFrom?: string | null;
 }) {
-  const [data, setData] = useState<Artifacts | null>(null);
-  const [flows, setFlows] = useState<FlowList | null>(null);
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [flowItems, setFlowItems] = useState<FlowItem[]>([]);
+  const [hasDetail, setHasDetail] = useState(false);
+  const [totalBytes, setTotalBytes] = useState(0);
   const [stale, setStale] = useState(false);
-  const [openFlow, setOpenFlow] = useState<FlowSummary | null>(null);
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [openFlow, setOpenFlow] = useState<FlowItem | null>(null);
+  const [lightbox, setLightbox] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ok");
   const [onlyTarget, setOnlyTarget] = useState(false);
   const [shotPage, setShotPage] = useState(0);
   const targetHost = useMemo(() => hostOf(target), [target]);
 
+  // Cadeia de continuacao (resumed_from): o run atual + os runs pais, do mais
+  // ANTIGO para o atual. Assim "Continuar engajamento" mostra TUDO que foi
+  // capturado ate aqui - os prints e o historico HTTP dos runs anteriores nao
+  // somem so porque o run novo comecou com a pasta de evidencia vazia.
+  const [chainIds, setChainIds] = useState<string[]>([scanId]);
+  useEffect(() => {
+    let active = true;
+    async function resolve() {
+      const ids = [scanId];
+      let parent = resumedFrom ?? null;
+      let guard = 0;
+      while (parent && guard++ < 12 && !ids.includes(parent)) {
+        ids.push(parent);
+        try {
+          const prev = await api.getScan(parent);
+          parent = prev.resumed_from ?? null;
+        } catch {
+          parent = null;
+        }
+      }
+      if (active) setChainIds(ids.reverse()); // pai (mais antigo) primeiro, atual por ultimo
+    }
+    void resolve();
+    return () => {
+      active = false;
+    };
+  }, [scanId, resumedFrom]);
+
   // O-008: falha de atualizacao vira indicador (nao silencio), mantem o ultimo
   // estado e reagenda com backoff; usa allSettled para nao descartar o que deu certo.
+  // Agrega os artefatos/flows de TODA a cadeia, cada item marcado com o run de origem.
   useEffect(() => {
     let active = true;
     let timer = 0;
     let delay = 4000;
     async function tick() {
-      const [a, f] = await Promise.allSettled([api.getArtifacts(scanId), api.getFlows(scanId)]);
+      const [arts, flws] = await Promise.all([
+        Promise.allSettled(chainIds.map((cid) => api.getArtifacts(cid))),
+        Promise.allSettled(chainIds.map((cid) => api.getFlows(cid))),
+      ]);
       if (!active) return;
+      const nextShots: Shot[] = [];
+      const nextFlows: FlowItem[] = [];
+      let bytes = 0;
+      let detail = false;
       let failed = false;
-      if (a.status === "fulfilled") setData(a.value);
-      else failed = true;
-      if (f.status === "fulfilled") setFlows(f.value);
-      else failed = true;
+      chainIds.forEach((cid, i) => {
+        const a = arts[i];
+        const f = flws[i];
+        if (a.status === "fulfilled") {
+          for (const s of a.value.screenshots ?? []) nextShots.push({ scanId: cid, name: s.name });
+          bytes += a.value.flows?.bytes ?? 0;
+        } else failed = true;
+        if (f.status === "fulfilled") {
+          for (const fl of f.value.flows ?? []) nextFlows.push({ ...fl, scanId: cid });
+          detail = detail || Boolean(f.value.has_detail);
+        } else failed = true;
+      });
+      setShots(nextShots);
+      setFlowItems(nextFlows);
+      setTotalBytes(bytes);
+      setHasDetail(detail);
       setStale(failed);
       delay = failed ? Math.min(delay * 2, 15000) : 4000;
       if (active && live) timer = window.setTimeout(tick, delay);
@@ -536,31 +600,28 @@ export function ArtifactsPanel({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [scanId, live]);
+  }, [chainIds, live]);
 
-  const shots = data?.screenshots ?? [];
   // Paginacao dos prints: no maximo 5 fileiras (4 colunas = 20 por pagina) para nao
   // poluir a tela; o resto vai pras proximas paginas. O lightbox ainda navega por TODOS.
   const SHOTS_PER_PAGE = 20;
   const shotPages = Math.max(1, Math.ceil(shots.length / SHOTS_PER_PAGE));
   const curShotPage = Math.min(shotPage, shotPages - 1);
   const pagedShots = shots.slice(curShotPage * SHOTS_PER_PAGE, (curShotPage + 1) * SHOTS_PER_PAGE);
-  const hasDetail = flows?.has_detail ?? false;
-  const totalBytes = data?.flows.bytes ?? 0;
-  const rawCount = flows?.flows?.length ?? 0;
+  const rawCount = flowItems.length;
   // Filtro por status: "ok" = 2xx-3xx (padrao), "2xx", "3xx", e "all" = TUDO
   // (inclui 4xx/5xx e requests SEM resposta - alvo recusou/timeout). O "all" e o
   // que deixa ver as tentativas ao alvo que nao voltaram 2xx. Depois o "so alvo"
-  // (dominios/vhosts do alvo). Ordem cronologica (o backend ja entrega assim).
+  // (dominios/vhosts do alvo). Ordem cronologica (cadeia do mais antigo ao atual).
   const flowList = useMemo(() => {
-    let out = flows?.flows ?? [];
+    let out: FlowItem[] = flowItems;
     if (statusFilter === "ok") out = out.filter((f) => f.status != null && f.status >= 200 && f.status < 400);
     else if (statusFilter === "2xx") out = out.filter((f) => f.status != null && f.status >= 200 && f.status < 300);
     else if (statusFilter === "3xx") out = out.filter((f) => f.status != null && f.status >= 300 && f.status < 400);
     // "all": sem corte de status (mostra 4xx/5xx e sem-resposta tambem).
     if (onlyTarget && targetHost) out = out.filter((f) => isTargetHost(hostOf(f.url), targetHost));
     return out;
-  }, [flows, statusFilter, onlyTarget, targetHost]);
+  }, [flowItems, statusFilter, onlyTarget, targetHost]);
 
   return (
     <section className="panel flex flex-col p-0">
@@ -588,9 +649,17 @@ export function ArtifactsPanel({
           ) : (
             <>
               <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-                {pagedShots.map((s) => (
-                  <Thumb key={s.name} scanId={scanId} name={s.name} onOpen={() => setLightbox(s.name)} />
-                ))}
+                {pagedShots.map((s, i) => {
+                  const gi = curShotPage * SHOTS_PER_PAGE + i;
+                  return (
+                    <Thumb
+                      key={`${s.scanId}:${s.name}`}
+                      scanId={s.scanId}
+                      name={s.name}
+                      onOpen={() => setLightbox(gi)}
+                    />
+                  );
+                })}
               </div>
               {shotPages > 1 && (
                 <div className="mt-2 flex items-center justify-center gap-3">
@@ -680,12 +749,13 @@ export function ArtifactsPanel({
         </div>
       </div>
 
-      {openFlow && <RepeaterDrawer scanId={scanId} flow={openFlow} onClose={() => setOpenFlow(null)} />}
-      {lightbox && (
+      {openFlow && (
+        <RepeaterDrawer scanId={openFlow.scanId} flow={openFlow} onClose={() => setOpenFlow(null)} />
+      )}
+      {lightbox != null && shots[lightbox] && (
         <Lightbox
-          scanId={scanId}
-          name={lightbox}
-          names={shots.map((s) => s.name)}
+          shots={shots}
+          index={lightbox}
           onNavigate={setLightbox}
           onClose={() => setLightbox(null)}
         />
