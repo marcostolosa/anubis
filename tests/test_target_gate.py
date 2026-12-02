@@ -37,7 +37,29 @@ def test_permissivo_ainda_barra_out_of_scope() -> None:
     # out_of_scope e anti-SSRF NUNCA afrouxam, nem no permissivo.
     assert not check_command("curl https://admin.example.com/", _scope()).allowed
     assert not check_command("curl http://169.254.169.254/latest/", _scope()).allowed
-    assert not check_command("curl http://192.168.0.1/", _scope()).allowed
+    # IP interno RFC1918 fora do escopo: barrado quando a expansao por pivot esta
+    # DESLIGADA (opt-out). Com ela ligada (default), ver o teste de pivot abaixo.
+    assert not check_command(
+        "curl http://192.168.0.1/", _scope(expand_on_pivot=False)
+    ).allowed
+
+
+def test_pivot_expansion_autoriza_rede_interna_do_kill_chain() -> None:
+    # expand_on_pivot (default True): um agente de ATAQUE (nao-researcher) alcanca a
+    # rede interna RFC1918 descoberta como pivot do kill chain. O floor anti-SSRF
+    # (metadata de nuvem), o rebinding por NOME e o researcher (allow_web) seguem barrados;
+    # out_of_scope e o opt-out (expand_on_pivot=False) tambem.
+    assert check_command("curl http://10.13.37.10/", _scope()).allowed  # exploit pivota
+    assert not check_command("curl http://169.254.169.254/", _scope()).allowed  # metadata (floor)
+    assert not check_command(
+        "curl http://10.13.37.10/", _scope(), allow_web=True
+    ).allowed  # researcher de OSINT nao pivota
+    assert not check_command(
+        "curl http://shop.example.com/", _scope(), resolver=lambda h: ["10.13.37.10"]
+    ).allowed  # rebinding por nome segue negado
+    assert not check_command(
+        "curl http://10.13.37.10/", _scope(expand_on_pivot=False)
+    ).allowed  # opt-out: anti-SSRF restaurado
 
 
 def test_vhost_do_alvo_liberado_por_resolve_e_etc_hosts() -> None:

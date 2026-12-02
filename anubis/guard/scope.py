@@ -73,6 +73,34 @@ def _is_ip(host: str) -> bool:
         return False
 
 
+#: Faixas corporativas RFC1918 - a rede interna que um pivot a partir de um host
+#: in-scope costuma alcancar (a continuacao do kill chain). So estas sao elegiveis a
+#: autorizacao por pivot; o resto do espaco "interno" (loopback, link-local/metadata
+#: de nuvem, reservado, multicast, unspecified) NUNCA e autorizado por pivot.
+_RFC1918 = tuple(
+    ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
+
+
+def _is_pivot_eligible(host: str) -> bool:
+    """``True`` se ``host`` e um IP RFC1918 (rede interna corporativa) e NAO um IP
+    perigoso (loopback, link-local/metadata de nuvem, reservado, multicast, unspecified).
+    """
+    try:
+        ip = ipaddress.ip_address(_target_host(host).strip())
+    except ValueError:
+        return False
+    if (
+        ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or ip.is_reserved
+    ):
+        return False
+    return any(ip in net for net in _RFC1918)
+
+
 @lru_cache(maxsize=1024)
 def _resolve_ips(host: str) -> tuple[str, ...]:
     """IPs para os quais ``host`` resolve via DNS (vazio se nao resolver)."""
@@ -118,6 +146,15 @@ class Scope:
     #: resolverem (no sandbox) para um IP in-scope (ex.: vhost -> IP do alvo). Entram
     #: no escopo na hora, sem passo manual; nao vem da RoE nem sao persistidos.
     aliases: set[str] = field(default_factory=set)
+    #: Expansao de escopo por PIVOT (RoE): quando ``True``, um IP interno RFC1918
+    #: alcancado DENTRO do engajamento (cadeia de ataque a partir de um host in-scope)
+    #: e autorizado em runtime via ``authorize_pivot`` - a maquina ligada ao alvo entra
+    #: no escopo como parte do kill chain, sem o operador registrar cada host. Nunca
+    #: cobre loopback/link-local/metadata de nuvem (floor anti-SSRF); ``out_of_scope``
+    #: mantem precedencia absoluta.
+    expand_on_pivot: bool = True
+    #: IPs internos autorizados em runtime por pivot (nao vem da RoE, nao persistidos).
+    pivot_nets: set[str] = field(default_factory=set)
 
     @classmethod
     def load(cls, path: Path) -> Scope:
@@ -131,6 +168,7 @@ class Scope:
             window=window,
             timezone=str(data.get("timezone") or window_timezone or "UTC"),
             authorized_by=data.get("authorized_by"),
+            expand_on_pivot=bool(data.get("expand_on_pivot", True)),
         )
 
     def is_valid(self) -> bool:
@@ -192,6 +230,25 @@ class Scope:
         self.aliases.add(h)
         return True
 
+    def authorize_pivot(self, host: str) -> bool:
+        """Autoriza em runtime um IP interno RFC1918 alcancado como PIVOT do kill chain.
+
+        So quando ``expand_on_pivot`` esta ligado na RoE: a maquina interna ligada ao
+        alvo (alcancavel a partir de um host in-scope) entra no escopo na hora, sem o
+        operador registrar cada host. NUNCA autoriza loopback, link-local/metadata de
+        nuvem, reservado ou multicast (floor anti-SSRF), nem o que ``out_of_scope`` nega.
+        Devolve ``True`` se adicionou agora, ``False`` se desligado/inelegivel/ja coberto.
+        """
+        if not self.expand_on_pivot:
+            return False
+        ip = _target_host(host).strip()
+        if not ip or not _is_pivot_eligible(ip) or self.denies(ip):
+            return False
+        if ip in self.pivot_nets or any(_matches(ip, p) for p in self.in_scope):
+            return False
+        self.pivot_nets.add(ip)
+        return True
+
     def allows(self, target: str) -> bool:
         """Casa ``target`` contra in_scope/out_of_scope (host, CIDR, glob).
 
@@ -203,6 +260,8 @@ class Scope:
             return False
         if any(_matches(target, p) for p in self.in_scope):
             return True
+        if self.pivot_nets and _ip_in_patterns(_target_host(target), list(self.pivot_nets)):
+            return True  # IP interno autorizado em runtime como pivot do kill chain
         host0 = _target_host(target).strip().lower()
         if host0 and host0 in self.aliases:
             return True  # vhost autorizado em runtime (resolveu para um IP in-scope)

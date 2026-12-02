@@ -136,6 +136,9 @@ class RoE(BaseModel):
     window: str | None = None
     timezone: str = "UTC"
     authorized_by: str | None = None
+    #: Expansao de escopo por pivot: maquina interna RFC1918 ligada ao alvo (kill chain)
+    #: entra no escopo em runtime. Floor anti-SSRF mantido; out_of_scope absoluto.
+    expand_on_pivot: bool = True
 
 
 class Engagement(BaseModel):

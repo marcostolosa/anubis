@@ -26,6 +26,7 @@ def scope_from_roe(roe: RoE) -> Scope:
         window=roe.window,
         timezone=roe.timezone,
         authorized_by=roe.authorized_by,
+        expand_on_pivot=roe.expand_on_pivot,
     )
 
 
@@ -64,6 +65,7 @@ def write_scope_file(roe: RoE, path: Path) -> Path:
         "out_of_scope": list(roe.out_of_scope),
         "authorized_by": roe.authorized_by,
         "timezone": roe.timezone,
+        "expand_on_pivot": roe.expand_on_pivot,
     }
     if roe.window is not None:
         data["window"] = roe.window

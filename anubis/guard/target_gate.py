@@ -444,10 +444,19 @@ def check_command(
         #    de qualquer aceite - inclusive para um host in-scope POR NOME (ex.: casa um
         #    glob *.alvo) que RESOLVE para a rede interna: isso e rebinding, nao alvo.
         if cip is not None and _is_blocked_ip(cip) and not scope.allows(cip):
-            offenders.append(host)
+            # Expansao por pivot (RoE expand_on_pivot): um IP interno RFC1918 que um
+            # agente de ATAQUE (nao o researcher de OSINT, allow_web) mira DIRETO entra
+            # no escopo como parte do kill chain. Loopback/link-local/metadata de nuvem e
+            # reservado NUNCA sao autorizados por pivot (authorize_pivot recusa); rebinding
+            # por NOME (IP resolvido, bloco abaixo) tambem nao. out_of_scope ja foi negado.
+            if allow_web or not scope.authorize_pivot(cip):
+                offenders.append(host)
             continue
         blocked = next((ip for ip in resolved if _is_blocked_ip(ip) and not scope.allows(ip)), None)
         if blocked is not None:
+            # Rebinding por NOME: um host que resolve para IP interno fora do escopo e um
+            # ataque ao scanner, NAO um pivot deliberado. Segue negado mesmo com
+            # expand_on_pivot (o pivot vale so para IP interno cru, no bloco acima).
             offenders.append(f"{host} -> {blocked}")
             continue
         # 5) in-scope por nome (padrao estatico/alias) OU vhost do alvo: resolve p/ IP
