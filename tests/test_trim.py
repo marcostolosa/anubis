@@ -29,7 +29,9 @@ def test_trim_preserva_system_goal_e_marca_com_ponteiros() -> None:
     assert messages[0]["content"] == "sys"   # system preservado
     assert messages[1]["content"] == "goal"  # goal preservado
 
-    marker = str(messages[2]["content"])
+    # Cache-safe: o marcador e ANEXADO no fim (nao inserido no indice 2), para nao
+    # deslocar a cauda nem quebrar o prefixo de cache.
+    marker = str(messages[-1]["content"])
     assert "compactado" in marker
     assert "nmap-aaaa11" in marker  # ponteiro de output offloadado preservado
     assert "read_output" in marker
@@ -60,5 +62,5 @@ def test_trim_reaproveita_ponteiros_de_marcador_anterior() -> None:
         {"role": "assistant", "content": "recente"},
     ]
     _trim_context(messages, budget=1500)
-    marker = str(messages[2]["content"])
+    marker = str(messages[-1]["content"])  # marcador anexado no fim (cache-safe)
     assert "ffuf-bb22" in marker  # ponteiro do marcador antigo foi carregado adiante

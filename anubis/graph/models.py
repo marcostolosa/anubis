@@ -71,6 +71,7 @@ class Tarefa(BaseModel):
     agent: str | None = None   # nome do agente que reivindicou a tarefa
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
+    depth: int = 0             # profundidade na cadeia de delegacao (raiz=0; filho=pai+1)
 
 
 class AttemptOutcome(StrEnum):

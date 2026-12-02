@@ -108,6 +108,26 @@ def apply_prompt_caching(
         new_tools[-1] = {**tools[-1], "cache_control": dict(_CACHE_CONTROL)}
         kwargs = {**kwargs, "tools": new_tools}
 
+    # Cache incremental do historico (3o breakpoint; a Anthropic permite ate 4): um
+    # cache_control na ULTIMA mensagem user faz o provider reusar todo o prefixo da
+    # conversa turno a turno - o historico (ate ~100k tokens) vira cache-read e so o
+    # sufixo novo (assistant+tool desde o ultimo turno do user) e processado. Sem isto,
+    # so system+tools eram cacheados e as mensagens reprocessadas inteiras a cada turno.
+    # So em mensagem role=user com conteudo string nao-vazio: e o shape que o litellm
+    # converte com seguranca para bloco de texto com cache_control; nao mexe em
+    # assistant+tool_calls nem em tool_result. Nao muta a lista do chamador.
+    for i in range(len(new_messages) - 1, -1, -1):
+        msg = new_messages[i]
+        if msg.get("role") != "user":
+            continue
+        content = msg.get("content")
+        if isinstance(content, str) and content.strip():
+            block = {"type": "text", "text": content, "cache_control": dict(_CACHE_CONTROL)}
+            if new_messages is messages:
+                new_messages = list(messages)
+            new_messages[i] = {**msg, "content": [block]}
+        break
+
     return new_messages, kwargs
 
 

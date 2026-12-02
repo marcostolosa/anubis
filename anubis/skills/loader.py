@@ -42,14 +42,29 @@ def _parse(md: str) -> tuple[dict[str, Any], str]:
     return {}, md.strip()
 
 
+#: Cache por processo das skills parseadas. Chave = assinatura (path, mtime_ns) de
+#: cada SKILL.md; enquanto nenhum arquivo muda, evita reler+reparsear ~130 YAMLs a
+#: cada lookup - list_skills e chamada por catalog_brief/render_skills_block/
+#: load_skill/families varias vezes por scan e por spawn de worker. Uma edicao via
+#: save_skill_source muda o mtime e invalida o cache na proxima chamada.
+_CACHE: tuple[tuple[tuple[str, int], ...], list[Skill]] | None = None
+
+
 def list_skills() -> list[Skill]:
     """Descobre todas as skills no diretório.
 
     Aceita os dois layouts: plano (``skills/<nome>/SKILL.md``) e agrupado por
-    família (``skills/<família>/<nome>/SKILL.md``).
+    família (``skills/<família>/<nome>/SKILL.md``). O resultado e memoizado por
+    processo e revalidado pela assinatura de mtime dos arquivos (stat, barato), entao
+    o parse de YAML so refaz quando alguma skill muda em disco.
     """
+    global _CACHE
+    paths = sorted(SKILLS_DIR.rglob("SKILL.md"))
+    signature = tuple((str(p), p.stat().st_mtime_ns) for p in paths)
+    if _CACHE is not None and _CACHE[0] == signature:
+        return _CACHE[1]
     out: list[Skill] = []
-    for skill_md in sorted(SKILLS_DIR.rglob("SKILL.md")):
+    for skill_md in paths:
         meta, body = _parse(skill_md.read_text(encoding="utf-8"))
         metadata = meta.get("metadata") or {}
         out.append(
@@ -63,6 +78,7 @@ def list_skills() -> list[Skill]:
                 metadata=metadata,
             )
         )
+    _CACHE = (signature, out)
     return out
 
 

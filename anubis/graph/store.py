@@ -168,12 +168,22 @@ class GraphStore:
 
     # -- exploration graph -------------------------------------------------
     def add_tarefa(
-        self, role: str, objective: str, *, target: str = "", tarefa_id: str | None = None
+        self,
+        role: str,
+        objective: str,
+        *,
+        target: str = "",
+        tarefa_id: str | None = None,
+        depth: int = 0,
     ) -> Tarefa:
         """Registra uma tarefa (planejada pelo orchestrator)."""
         with self._lock:
             tarefa = Tarefa(
-                id=tarefa_id or _rid("i"), role=role, objective=objective, target=target
+                id=tarefa_id or _rid("i"),
+                role=role,
+                objective=objective,
+                target=target,
+                depth=depth,
             )
             self.graph.tarefas[tarefa.id] = tarefa
             return tarefa

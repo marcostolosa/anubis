@@ -421,7 +421,12 @@ def _trim_context(messages: list[dict[str, object]], budget: int) -> None:
                 f"id={p}" for p in uniq
             )
         note += " Findings e descobertas ja estao no grafo (consulte graph_tools).]"
-        messages.insert(2, {"role": "user", "content": note})
+        # Cache-safe: ANEXA o marcador no fim em vez de inserir no indice 2. Inserir no
+        # meio deslocava toda a cauda e quebrava qualquer prefixo de cache alem de
+        # system+tools; anexando, o prefixo estavel (system, goal e os turnos que
+        # sobraram) mantem os mesmos indices e o breakpoint de cache da ultima mensagem
+        # (ver gateway.apply_prompt_caching) continua valido turno a turno.
+        messages.append({"role": "user", "content": note})
 
 
 def _drain_inbox(messages: list[dict[str, object]], inbox: list[str] | None) -> None:
@@ -501,6 +506,7 @@ class SpawnedAgent:
     role: Role
     task: str
     skills: tuple[str, ...] = ()  # skills injetadas no prompt no spawn
+    depth: int = 0  # profundidade na cadeia de delegacao (raiz=0; filho=pai+1)
     tarefa_id: str | None = None
     status: str = "pending"  # pending | running | done | failed | stopped
     summary: str = ""
@@ -582,6 +588,22 @@ class AgentRuntime:
                 f"role invalido: {role!r} "
                 "(use planner|researcher|recon|exploit|post_exploit|reporter|retester)"
             )
+        # Budget de profundidade de delegacao (anti fork-bomb por RECURSAO): o agente
+        # que chama herda a propria profundidade; o filho nasce em pai+1. A raiz
+        # (orchestrator) nao e um SpawnedAgent, entao seus filhos sao profundidade 1.
+        # Acima do teto, recusa sem spawnar.
+        try:
+            caller_name = current_context().agent_name
+        except RuntimeError:
+            caller_name = None  # sem ToolContext ativo (master ou teste) = raiz
+        caller = self._agents.get(caller_name) if caller_name else None
+        depth = (caller.depth + 1) if caller is not None else 1
+        if depth > self.settings.max_delegation_depth:
+            return (
+                f"[agents_graph] recusado: profundidade de delegacao {depth} excede o limite "
+                f"{self.settings.max_delegation_depth} (anti fork-bomb por recursao). Trabalhe "
+                "com os agentes atuais ou peca ao operador para elevar max_delegation_depth."
+            )
         with self._lock:
             self._counter += 1
             agent_name = _clean_agent_name(name) or f"{role_enum.value}-{self._counter}"
@@ -593,11 +615,12 @@ class AgentRuntime:
                 task=task,
                 skills=tuple(skills or ()),
                 status="running",
+                depth=depth,
             )
             self._agents[agent_name] = spawned
 
         tarefa = self.store.add_tarefa(
-            role=role_enum.value, objective=task, target=self.store.graph.target
+            role=role_enum.value, objective=task, target=self.store.graph.target, depth=depth
         )
         spawned.tarefa_id = tarefa.id
         with self._lock:
@@ -819,6 +842,11 @@ class AgentRuntime:
         for tarefa in tarefas:
             if tarefa.status != TarefaStatus.PENDING:
                 continue
+            if tarefa.depth > self.settings.max_delegation_depth:
+                # Profundidade de delegacao estourada: nao vira worker (anti fork-bomb por
+                # recursao). Marca SKIPPED para o escalonador nao reavaliar em loop.
+                self.store.update_tarefa(tarefa.id, status=TarefaStatus.SKIPPED)
+                continue
             with self._lock:
                 if len(self._agents) >= self.settings.max_agents:
                     break  # cap atingido: nao cria mais agentes neste scan
@@ -839,6 +867,7 @@ class AgentRuntime:
                     task=tarefa.objective,
                     tarefa_id=tarefa.id,
                     status="running",
+                    depth=tarefa.depth,
                 )
             self.store.update_tarefa(
                 tarefa.id, status=TarefaStatus.DISPATCHED, agent=agent_name

@@ -259,6 +259,15 @@ class Settings(BaseSettings):
             "criar tarefas que viram workers). Diferente de agent_workers (paralelismo)."
         ),
     )
+    max_delegation_depth: int = Field(
+        5,
+        ge=1,
+        description=(
+            "Profundidade maxima da cadeia de delegacao (anti fork-bomb por RECURSAO): a "
+            "raiz (orchestrator) e 0 e cada sub-agente nasce em pai+1. Complementa "
+            "max_agents, que limita a CONTAGEM total, nao a profundidade da cadeia."
+        ),
+    )
     scan_modes: dict[str, ScanModeProfile] = Field(
         default_factory=lambda: {k: v.model_copy() for k, v in DEFAULT_SCAN_MODES.items()},
         description="Perfis por modo de scan (quick | balanced | deep).",
