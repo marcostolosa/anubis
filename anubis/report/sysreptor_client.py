@@ -21,12 +21,18 @@ As listagens sao paginadas (DRF: ``{"results": [...], "next": <url|null>}``);
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable
 from typing import Any
 
 import httpx
 
 from anubis.graph.models import Finding
+
+#: Timeout generoso: o SysReptor pode demorar para INSTANCIAR um design (criar o
+#: projeto) ou processar um finding. O connect e curto (host fora falha rapido), mas a
+#: LEITURA tem folga para a operacao pesada terminar em vez de abortar em 30s.
+_TIMEOUT = httpx.Timeout(connect=10.0, read=120.0, write=60.0, pool=10.0)
 
 
 class SysReptorError(RuntimeError):
@@ -132,15 +138,27 @@ class SysReptorClient:
         self.finding_template_id = finding_template_id
         self._headers = {"Authorization": f"Bearer {token}"}
 
-    def _request(self, method: str, path: str, body: object | None = None) -> dict[str, object]:
-        # ``path`` pode ser uma rota (vira base + path) ou uma URL absoluta (o
-        # ``next`` da paginacao DRF ja vem completo).
+    def _do(self, method: str, path: str, body: object | None = None) -> httpx.Response:
+        """Faz a request com timeout generoso e retenta ERROS DE CONEXAO (host fora
+        transitoriamente). NAO retenta timeout de leitura num POST, para nao arriscar
+        duplicar um finding (o POST pode ter chegado antes do timeout). ``path`` pode
+        ser uma rota (vira base + path) ou uma URL absoluta (o ``next`` da paginacao DRF).
+        """
         url = path if path.startswith("http") else f"{self.base}{path}"
-        try:
-            with httpx.Client(timeout=30.0) as client:
-                resp = client.request(method, url, headers=self._headers, json=body)
-        except httpx.HTTPError as exc:
-            raise SysReptorError(f"falha de rede ao falar com o SysReptor: {exc}") from exc
+        last: Exception | None = None
+        for attempt in range(3):
+            try:
+                with httpx.Client(timeout=_TIMEOUT) as client:
+                    return client.request(method, url, headers=self._headers, json=body)
+            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
+                last = exc
+                time.sleep(1.5 * (attempt + 1))  # backoff curto entre tentativas de conexao
+            except httpx.HTTPError as exc:
+                raise SysReptorError(f"falha de rede ao falar com o SysReptor: {exc}") from exc
+        raise SysReptorError(f"SysReptor inalcancavel apos 3 tentativas de conexao: {last}")
+
+    def _request(self, method: str, path: str, body: object | None = None) -> dict[str, object]:
+        resp = self._do(method, path, body)
         if resp.status_code >= 400:
             raise SysReptorError(f"SysReptor respondeu {resp.status_code}: {resp.text[:300]}")
         result = resp.json()
@@ -157,12 +175,7 @@ class SysReptorClient:
         Usado pelo envio de finding, que precisa inspecionar o 400 de validacao para
         remover o campo reclamado e retentar.
         """
-        url = path if path.startswith("http") else f"{self.base}{path}"
-        try:
-            with httpx.Client(timeout=30.0) as client:
-                resp = client.request(method, url, headers=self._headers, json=body)
-        except httpx.HTTPError as exc:
-            raise SysReptorError(f"falha de rede ao falar com o SysReptor: {exc}") from exc
+        resp = self._do(method, path, body)
         try:
             return resp.status_code, resp.json()
         except ValueError:
