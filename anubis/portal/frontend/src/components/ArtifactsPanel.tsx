@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Check, ChevronLeft, ChevronRight, Copy, Globe, Network, X } from "lucide-react";
 
 import { api, fetchArtifactBlobUrl } from "../api";
@@ -115,6 +115,15 @@ function Lightbox({
   const name = cur?.name ?? "";
   const prev = index > 0 ? index - 1 : null;
   const next = index >= 0 && index < shots.length - 1 ? index + 1 : null;
+  // Zoom/pan como um visualizador de imagem (roda do mouse, arrastar, controles);
+  // reseta ao trocar de print.
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragFrom = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, [index]);
   useEffect(() => {
     if (!cur) return;
     let obj: string | null = null;
@@ -153,6 +162,42 @@ function Lightbox({
       <div className="mb-2 flex w-full max-w-5xl items-center justify-between">
         <span className="truncate font-mono text-xs text-ink-muted">{name}</span>
         <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(1, +(z - 0.25).toFixed(2)))}
+              className="btn-quiet px-1.5 py-0.5 text-sm leading-none"
+              title="Diminuir zoom"
+              aria-label="Diminuir zoom"
+            >
+              −
+            </button>
+            <span className="w-11 text-center font-mono text-[11px] text-ink-faint">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(6, +(z + 0.25).toFixed(2)))}
+              className="btn-quiet px-1.5 py-0.5 text-sm leading-none"
+              title="Aumentar zoom"
+              aria-label="Aumentar zoom"
+            >
+              +
+            </button>
+            {zoom !== 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                className="btn-quiet px-1.5 py-0.5 text-[11px]"
+                title="Resetar zoom"
+              >
+                reset
+              </button>
+            )}
+          </div>
           {shots.length > 1 && (
             <span className="font-mono text-[11px] text-ink-faint">
               {index + 1} / {shots.length}
@@ -193,7 +238,37 @@ function Lightbox({
         <img
           src={url}
           alt={name}
+          draggable={false}
           onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            setZoom((z) => (z === 1 ? 2 : 1));
+            setPan({ x: 0, y: 0 });
+          }}
+          onWheel={(e) => {
+            e.stopPropagation();
+            setZoom((z) => Math.min(6, Math.max(1, +(z * (e.deltaY < 0 ? 1.15 : 0.87)).toFixed(3))));
+          }}
+          onMouseDown={(e) => {
+            if (zoom > 1) {
+              e.preventDefault();
+              dragFrom.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+            }
+          }}
+          onMouseMove={(e) => {
+            if (dragFrom.current) setPan({ x: e.clientX - dragFrom.current.x, y: e.clientY - dragFrom.current.y });
+          }}
+          onMouseUp={() => {
+            dragFrom.current = null;
+          }}
+          onMouseLeave={() => {
+            dragFrom.current = null;
+          }}
+          style={{
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            cursor: zoom > 1 ? "grab" : "zoom-in",
+            transition: dragFrom.current ? "none" : "transform 0.08s ease-out",
+          }}
           className="max-h-[82vh] max-w-full rounded-lg border border-line-strong object-contain shadow-panel"
         />
       ) : (
@@ -526,6 +601,7 @@ export function ArtifactsPanel({
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ok");
   const [onlyTarget, setOnlyTarget] = useState(false);
+  const [search, setSearch] = useState("");  // busca por endpoint/URL no historico HTTP
   const [shotPage, setShotPage] = useState(0);
   const targetHost = useMemo(() => hostOf(target), [target]);
 
@@ -620,8 +696,10 @@ export function ArtifactsPanel({
     else if (statusFilter === "3xx") out = out.filter((f) => f.status != null && f.status >= 300 && f.status < 400);
     // "all": sem corte de status (mostra 4xx/5xx e sem-resposta tambem).
     if (onlyTarget && targetHost) out = out.filter((f) => isTargetHost(hostOf(f.url), targetHost));
+    const q = search.trim().toLowerCase();
+    if (q) out = out.filter((f) => f.url.toLowerCase().includes(q));
     return out;
-  }, [flowItems, statusFilter, onlyTarget, targetHost]);
+  }, [flowItems, statusFilter, onlyTarget, targetHost, search]);
 
   return (
     <section className="panel flex flex-col p-0">
@@ -720,7 +798,14 @@ export function ArtifactsPanel({
             >
               so alvo
             </button>
-            <span className="font-mono text-[10px] text-ink-faint">{human(totalBytes)}</span>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="buscar endpoint..."
+              aria-label="Buscar endpoint no historico HTTP"
+              className="field h-6 min-w-[9rem] flex-1 px-2 py-0.5 font-mono text-[10px]"
+            />
+            <span className="shrink-0 font-mono text-[10px] text-ink-faint">{human(totalBytes)}</span>
           </div>
 
           {flowList.length === 0 ? (

@@ -349,12 +349,19 @@ function AgentGroup({
   name,
   events,
   live,
+  openSignal,
 }: {
   name: string;
   events: TranscriptEvent[];
   live: boolean;
+  openSignal?: { open: boolean; nonce: number };
 }) {
   const [open, setOpen] = useState(true);
+  // Retrair/expandir TODOS: o pai muda o nonce e todos os grupos acompanham; depois o
+  // operador ainda pode abrir/fechar um grupo individual normalmente.
+  useEffect(() => {
+    if (openSignal) setOpen(openSignal.open);
+  }, [openSignal?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const meta = agentMeta(name);
   const IconC = meta.icon;
   const status = groupStatus(events, live);
@@ -482,6 +489,10 @@ export function AgentConsole({
     if (el) el.scrollTop = el.scrollHeight;
   }
 
+  // Retrair/expandir TODOS os agentes de uma vez (o nonce dispara o efeito em cada grupo).
+  const [groupsOpen, setGroupsOpen] = useState(true);
+  const [collapseNonce, setCollapseNonce] = useState(0);
+
   const tree = buildTree(events);
   const shown = filterAgent ? tree.filter((g) => g.name === filterAgent) : tree;
 
@@ -509,6 +520,19 @@ export function AgentConsole({
               filtrando: {filterAgent} · limpar
             </button>
           )}
+          {shown.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setGroupsOpen((v) => !v);
+                setCollapseNonce((n) => n + 1);
+              }}
+              className="chip border-line text-[10px] text-ink-faint hover:text-ink-muted"
+              title="Retrair ou expandir todos os agentes"
+            >
+              {groupsOpen ? "retrair todos" : "expandir todos"}
+            </button>
+          )}
           {live && <span className="chip border-gold/30 text-[10px] text-gold/80">sessão viva</span>}
         </div>
       </header>
@@ -530,7 +554,15 @@ export function AgentConsole({
             Nenhum evento de {filterAgent} ainda.
           </p>
         ) : (
-          shown.map((g) => <AgentGroup key={g.name} name={g.name} events={g.events} live={live} />)
+          shown.map((g) => (
+            <AgentGroup
+              key={g.name}
+              name={g.name}
+              events={g.events}
+              live={live}
+              openSignal={{ open: groupsOpen, nonce: collapseNonce }}
+            />
+          ))
         )}
       </div>
         {!following && (
