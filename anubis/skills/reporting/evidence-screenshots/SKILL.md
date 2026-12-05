@@ -45,6 +45,16 @@ feita):
   o print sai EM BRANCO.
 - Nomeie por achado e registre o comando/estado que gerou cada imagem.
 
+### Prova NAO-WEB (terminal REAL)
+Para acesso que NAO e web (RDP, SSH, SMB, banco, shell, flag, privesc), NAO fotografe o
+navegador (sai BRANCO). Chame `screenshot(name, finding_id, command="<comando que prova o
+acesso>")`: o comando RODA no sandbox (execucao REAL) e a saida de verdade vira o print de
+uma JANELA DE TERMINAL (xterm), com o comando, a saida, o exit code e o contexto
+(usuario@host, timestamp). Exemplos de comando de prova: `id`, `cat /etc/shadow | head`,
+`cat ~/user.txt`, `whoami && hostname`, ou o one-liner que dispara a vuln.
+NUNCA existe um campo de "texto" para a saida: a prova e SEMPRE o que o comando REALMENTE
+imprimiu, jamais algo que voce digitou. Se a prova nao e real, nao ha prova.
+
 Para o print valer sozinho no report:
 - Enquadre o elemento que prova o impacto (mensagem de erro, dado vazado, alert de
   XSS, token).
@@ -54,7 +64,8 @@ Para o print valer sozinho no report:
 - Capture antes/depois quando o impacto e uma mudanca de estado.
 
 Regras de uso:
-- So print REAL do alvo in-scope; forjar evidencia e proibido.
+- So print REAL do alvo in-scope; forjar evidencia e PROIBIDO. A tool nao aceita saida
+  fornecida pelo agente: a prova nao-web vem SEMPRE de um comando executado de verdade.
 - Oculte dado sensivel nao pertinente que vazar para o quadro.
 - Correlacione cada print ao flow do Caido (skill ``caido``) e ao finding.
 - Salve em ``evidence/`` do engajamento; nunca exfiltre para fora do sandbox.

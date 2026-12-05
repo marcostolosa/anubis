@@ -64,20 +64,90 @@ def _probe_png_size(ctx: object, remote: str) -> int:
         return 0
 
 
+def _capture_terminal(ctx: object, title: str, proof_text: str, remote: str) -> bool:
+    """Grava ``proof_text`` (comando + saida REAL ja capturada) como PRINT.
+
+    Tenta primeiro uma JANELA DE TERMINAL REAL: abre um ``xterm`` num display Xvfb
+    mostrando a saida e fotografa a janela com ``scrot`` (e o que o usuario pede - um
+    terminal de verdade). Se o sandbox ainda nao tem xterm/scrot, cai para o render
+    HTML estilo-terminal pelo agent-browser. Em AMBOS os casos a saida vem da execucao
+    real (``proof_text``), nunca de texto que o agente inventou. Devolve True se gravou.
+    """
+    safe = _SAFE.sub("_", title).strip("_") or "poc"
+    txt_remote = f"/work/evidence/{safe}.term.txt"
+    try:
+        ctx.sandbox.copy_in(proof_text.encode("utf-8"), txt_remote)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 - copia best-effort
+        return False
+
+    # 1) Terminal REAL (xterm numa tela Xvfb) -> print da janela.
+    xterm_cmd = (
+        "export DISPLAY=:99; "
+        "if ! pgrep -x Xvfb >/dev/null 2>&1; then "
+        "(Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 1.5; fi; "
+        "if command -v xterm >/dev/null 2>&1 && command -v scrot >/dev/null 2>&1; then "
+        "xterm -geometry 190x50 -bg black -fg '#d7dce5' "
+        "-fa 'DejaVu Sans Mono' -fs 11 -hold -e bash -lc "
+        f"{shlex.quote(f'cat {shlex.quote(txt_remote)}')} >/dev/null 2>&1 & "
+        "XP=$!; sleep 2; scrot -o " + shlex.quote(remote) + " >/dev/null 2>&1; RC=$?; "
+        "kill $XP >/dev/null 2>&1; exit $RC; "
+        "else exit 7; fi"
+    )
+    res = ctx.sandbox.exec(xterm_cmd, timeout=40)  # type: ignore[attr-defined]
+    if res.exit_code == 0 and _probe_png_size(ctx, remote) >= _MIN_PNG_BYTES:
+        return True
+
+    # 2) Fallback: render HTML estilo-terminal (mesma saida real) pelo agent-browser.
+    src = f"/work/evidence/{safe}.src.html"
+    head, _, rest = proof_text.partition("\n")
+    try:
+        ctx.sandbox.copy_in(  # type: ignore[attr-defined]
+            _terminal_html(title, head, rest.strip("\n")).encode("utf-8"), src
+        )
+    except Exception:  # noqa: BLE001
+        return False
+    nav = (
+        f"agent-browser open file://{src} "
+        "&& (agent-browser wait --load load 2>/dev/null || true) "
+        "&& agent-browser wait 400 >/dev/null 2>&1 && "
+    )
+    cmd = f"mkdir -p /work/evidence && {nav}agent-browser screenshot --full {shlex.quote(remote)}"
+    out = ctx.sandbox.exec(cmd, timeout=120)  # type: ignore[attr-defined]
+    return out.exit_code == 0 and _probe_png_size(ctx, remote) > 0
+
+
+def _persist(ctx: object, safe: str, remote: str, finding_id: str) -> str:
+    """Copia o print para a pasta de evidencia do host, vincula ao finding e nota."""
+    saved = remote
+    if ctx.evidence_dir is not None:  # type: ignore[attr-defined]
+        try:
+            dest = ctx.evidence_dir / f"{safe}.png"  # type: ignore[attr-defined]
+            ctx.sandbox.copy_out(remote, dest)  # type: ignore[attr-defined]
+            saved = str(dest)
+        except Exception as exc:  # noqa: BLE001 - copia best-effort
+            saved = f"{remote} (nao copiado p/ host: {type(exc).__name__})"
+    if finding_id and ctx.recorder is not None:  # type: ignore[attr-defined]
+        ctx.recorder.bind(finding_id, f"screenshot:{safe}.png")  # type: ignore[attr-defined]
+    ctx.add_note(  # type: ignore[attr-defined]
+        f"screenshot PoC -> {saved}" + (f" [finding {finding_id}]" if finding_id else "")
+    )
+    return f"[screenshot] evidencia capturada: {saved}"
+
+
 @tool(
     "screenshot",
-    "Captura um screenshot REAL do PoC como evidencia do finding. Tire DEPOIS de "
-    "confirmar a vuln. PoC WEB: por padrao captura o ESTADO ATUAL do agent-browser (ou "
-    "passe `url` para reabrir um GET simples). PoC NAO-WEB (RDP/SSH/SMB/banco/flag): "
-    "passe `command` (roda no sandbox e vira print de terminal) ou `text` (renderiza a "
-    "saida que voce ja tem). NUNCA fotografe acesso nao-web num navegador vazio: sai em branco.",
+    "Captura um screenshot REAL do PoC como evidencia do finding - SEMPRE de execucao "
+    "real, NUNCA de texto inventado. Tire DEPOIS de confirmar a vuln. PoC WEB: por padrao "
+    "captura o ESTADO ATUAL do agent-browser (ou passe `url` para reabrir um GET simples). "
+    "PoC NAO-WEB (RDP/SSH/SMB/banco/flag/shell): passe `command` - ele RODA no sandbox e a "
+    "saida REAL vira um print de terminal (janela de xterm de verdade quando disponivel). "
+    "NUNCA fotografe acesso nao-web num navegador vazio: sai em branco.",
 )
 def screenshot(
     name: str,
     finding_id: str = "",
     url: str = "",
     command: str = "",
-    text: str = "",
 ) -> str:
     ctx = current_context()
     if ctx.sandbox is None:
@@ -85,42 +155,38 @@ def screenshot(
 
     safe = _SAFE.sub("_", name).strip("_") or "poc"
     remote = f"/work/evidence/{safe}.png"
-    rendered = bool(command or text)  # evidencia NAO-WEB (print de terminal)
 
-    # --- PoC NAO-WEB: roda/recebe a saida e renderiza como print de terminal ---------
+    # --- PoC NAO-WEB: RODA o comando (execucao REAL) e printa um terminal de verdade --
+    # Nao ha caminho de "texto fornecido pelo agente": a prova vem SEMPRE da execucao.
     if command:
         if ctx.target_gate and ctx.scope is not None:
             gate = check_command(command, ctx.scope)
             if not gate.allowed:
                 return f"[scope:deny] {gate.reason}"
         proof = ctx.sandbox.exec(command, timeout=120)
-        body = proof.output or "(sem saida)"
-        meta = f"$ {command}\n{time.strftime('%Y-%m-%d %H:%M:%S %Z')}"
-    elif text:
-        body = text
-        meta = f"(saida fornecida pelo agente)\n{time.strftime('%Y-%m-%d %H:%M:%S %Z')}"
-
-    if rendered:
-        src = f"/work/evidence/{safe}.src.html"
-        try:
-            ctx.sandbox.copy_in(_terminal_html(name, meta, body).encode("utf-8"), src)
-        except Exception as exc:  # noqa: BLE001 - copia best-effort
-            return (
-                "[screenshot:falha] nao consegui preparar o HTML de evidencia: "
-                f"{type(exc).__name__}"
-            )
-        nav = (
-            f"agent-browser open file://{src} "
-            "&& (agent-browser wait --load load 2>/dev/null || true) "
-            "&& agent-browser wait 400 >/dev/null 2>&1 && "
+        info = ctx.sandbox.exec(
+            'printf "%s@%s uid=%s" "$(id -un)" "$(hostname)" "$(id -u)"', timeout=10
         )
-    # --- PoC WEB: reabre `url` ou fotografa a pagina ja aberta -----------------------
-    elif url:
+        ts = time.strftime("%Y-%m-%d %H:%M:%S %Z")
+        proof_text = (
+            f"$ {command}\n\n"
+            f"{proof.output or '(sem saida)'}\n\n"
+            f"[exit {proof.exit_code}]  {(info.output or '').strip()}  {ts}"
+        )
+        ctx.sandbox.exec("mkdir -p /work/evidence", timeout=10)
+        if not _capture_terminal(ctx, name, proof_text, remote):
+            return (
+                "[screenshot:falha] nao consegui gravar o print do terminal. A saida real "
+                "da execucao foi:\n" + proof_text[:700]
+            )
+        return _persist(ctx, safe, remote, finding_id)
+
+    # --- PoC WEB: reabre `url` ou fotografa a pagina JA aberta ------------------------
+    if url:
         if ctx.target_gate and ctx.scope is not None:
             gate = check_command(f"agent-browser open {url}", ctx.scope)
             if not gate.allowed:
                 return f"[scope:deny] {gate.reason}"
-        # Reabre e ESPERA renderizar antes de capturar (SPA sem wait sai em branco).
         nav = (
             f"agent-browser open {shlex.quote(url)} "
             "&& (agent-browser wait --load networkidle 2>/dev/null "
@@ -128,8 +194,6 @@ def screenshot(
             "&& agent-browser wait 1500 >/dev/null 2>&1 && "
         )
     else:
-        # Sem url/command/text, captura a pagina JA aberta - mas deixa ela ASSENTAR,
-        # senao uma SPA ainda carregando (ou about:blank) sai em branco.
         nav = (
             "(agent-browser wait --load networkidle 2>/dev/null || true) "
             "&& agent-browser wait 800 >/dev/null 2>&1 && "
@@ -140,39 +204,15 @@ def screenshot(
     if result.exit_code != 0:
         return f"[screenshot:falha] exit={result.exit_code}\n{result.output or '(sem saida)'}"
 
-    # Captura vazia (tela branca): PNG de pagina uniforme fica minusculo. Numa captura de
-    # PAGINA (web) isso e prova inutil: NAO persistimos e pedimos a captura certa.
     png_size = _probe_png_size(ctx, remote)
-    blank = 0 < png_size < _MIN_PNG_BYTES
-    if blank and not rendered:
+    if 0 < png_size < _MIN_PNG_BYTES:
         return (
-            f"[screenshot:branco] a captura saiu em branco ({png_size}B): o navegador "
-            "nao tinha uma pagina do PoC renderizada. NAO gravei prova inutil. Para PoC "
-            "WEB, passe url=<pagina do PoC>. Para PoC NAO-WEB (RDP/SSH/SMB/banco/flag), "
-            "passe command=<comando que prova o acesso> ou text=<saida que prova o acesso>."
+            f"[screenshot:branco] a captura saiu em branco ({png_size}B): o navegador nao "
+            "tinha uma pagina do PoC renderizada. NAO gravei prova inutil. Para PoC WEB, "
+            "passe url=<pagina do PoC>. Para PoC NAO-WEB (RDP/SSH/SMB/banco/flag), passe "
+            "command=<comando que prova o acesso>."
         )
-
-    saved = remote
-    if ctx.evidence_dir is not None:
-        try:
-            dest = ctx.evidence_dir / f"{safe}.png"
-            ctx.sandbox.copy_out(remote, dest)
-            saved = str(dest)
-        except Exception as exc:  # noqa: BLE001 - copia best-effort
-            saved = f"{remote} (nao copiado p/ host: {type(exc).__name__})"
-
-    if finding_id and ctx.recorder is not None:
-        ctx.recorder.bind(finding_id, f"screenshot:{safe}.png")
-    ctx.add_note(
-        f"screenshot PoC -> {saved}"
-        + (f" [finding {finding_id}]" if finding_id else "")
-    )
-    msg = f"[screenshot] evidencia capturada: {saved}"
-    if blank:
-        msg += (
-            f"\n[AVISO] imagem pequena ({png_size}B): confira se a prova ficou legivel."
-        )
-    return msg
+    return _persist(ctx, safe, remote, finding_id)
 
 
 @tool(

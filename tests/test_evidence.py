@@ -1,9 +1,9 @@
-"""Evidencia de PoC: print de terminal p/ PoC NAO-WEB e recusa de tela branca.
+"""Evidencia de PoC: print de terminal REAL p/ PoC NAO-WEB e recusa de tela branca.
 
-A tool ``screenshot`` precisa provar acesso nao-web (RDP/SSH/shell/flag) sem depender
-de fotografar um navegador vazio (que sai BRANCO). Com ``command``/``text`` ela roda/recebe
-a saida e renderiza um print de terminal legivel; sem nenhuma pagina real ela RECUSA
-gravar prova inutil.
+A tool ``screenshot`` prova acesso nao-web (RDP/SSH/shell/flag) sem fotografar um
+navegador vazio (que sai BRANCO). Com ``command`` ela RODA o comando (execucao REAL) e
+fotografa um terminal com a saida de verdade; NAO existe caminho de "texto fornecido pelo
+agente" (seria prova fabricada). Sem nenhuma pagina/execucao real ela RECUSA gravar prova inutil.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from anubis.tools.builtin.evidence import screenshot
 from anubis.tools.context import ToolContext, reset_context, set_context
@@ -49,41 +51,32 @@ def _ctx(sandbox: _FakeSandbox, tmp_path: Path, recorder: Any = None) -> ToolCon
     )
 
 
-def test_text_mode_renderiza_print_de_terminal(tmp_path: Path) -> None:
-    sb = _FakeSandbox(png_size=20000)  # terminal cheio: PNG grande, nao-branco
+def test_sem_caminho_de_texto_fabricado() -> None:
+    # Anti-fabricacao: nao existe mais o parametro `text` (que deixava o agente fornecer
+    # a "saida" a ser renderizada como prova). A prova vem SEMPRE da execucao real.
+    with pytest.raises(TypeError):
+        screenshot("x", text="saida inventada pelo agente")  # type: ignore[call-arg]
+
+
+def test_command_mode_prova_execucao_real(tmp_path: Path) -> None:
+    sb = _FakeSandbox(png_size=18000)
     bound: list[str] = []
     recorder = SimpleNamespace(bind=lambda fid, ref: bound.append(f"{fid}:{ref}"))
     token = set_context(_ctx(sb, tmp_path, recorder))
     try:
-        out = screenshot(
-            "rdp_access_proof", finding_id="F1", text="whoami\nroot\nhostname\njumpbox"
-        )
+        out = screenshot("poc_root", finding_id="F1", command="whoami; hostname")
     finally:
         reset_context(token)
-
-    # Renderizou um HTML de terminal e o copiou para o sandbox antes do print.
-    assert sb.copied_in, "deveria ter escrito o HTML de evidencia no sandbox"
-    dst, data = sb.copied_in[0]
-    assert dst.endswith(".src.html")
-    assert b"PROVA" in data and b"root" in data
-    # Fotografou via agent-browser e copiou o PNG para o host (evidencia persistida).
-    assert any("agent-browser screenshot" in c for c in sb.calls)
-    assert sb.copied_out, "o PNG deveria ter sido copiado para o evidence_dir"
-    assert (tmp_path / "rdp_access_proof.png").exists()
-    assert bound == ["F1:screenshot:rdp_access_proof.png"]
-    assert "evidencia capturada" in out
-
-
-def test_command_mode_passa_pelo_sandbox(tmp_path: Path) -> None:
-    sb = _FakeSandbox(png_size=18000)
-    token = set_context(_ctx(sb, tmp_path))
-    try:
-        out = screenshot("poc_root", command="whoami; hostname")
-    finally:
-        reset_context(token)
-    # O comando de prova foi executado no sandbox e a saida entrou no HTML.
+    # O comando RODOU no sandbox (execucao real).
     assert any("whoami; hostname" in c for c in sb.calls)
-    assert sb.copied_in and b"root" in sb.copied_in[0][1]
+    # A prova gravada traz o COMANDO, a SAIDA real e o EXIT code - nao-fabricavel.
+    _dst, data = sb.copied_in[0]
+    assert b"$ whoami; hostname" in data
+    assert b"root" in data  # saida real do sandbox
+    assert b"[exit 0]" in data  # contexto de execucao real
+    # PNG persistido no host e vinculado ao finding.
+    assert (tmp_path / "poc_root.png").exists()
+    assert bound == ["F1:screenshot:poc_root.png"]
     assert "evidencia capturada" in out
 
 

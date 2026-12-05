@@ -164,6 +164,16 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     ln -sf /usr/bin/google-chrome /usr/bin/chromium
 
+# Evidencia de TERMINAL REAL: xterm (emulador) + scrot (screenshot do X) + fontes mono.
+# Xvfb ja esta instalado; com estes a tool `screenshot` abre um xterm rodando a saida
+# REAL do comando no display virtual e fotografa a JANELA do terminal (prova nao
+# fabricada, igual a uma pessoa). Sem eles, a tool cai para o render HTML do mesmo output.
+RUN set -eux; \
+    apt-get update && apt-get install -y --no-install-recommends \
+      xterm scrot fonts-dejavu-core x11-utils; \
+    rm -rf /var/lib/apt/lists/*; \
+    command -v xterm >/dev/null && command -v scrot >/dev/null
+
 # Cloud CLIs + IaC: gcloud (Google Cloud CLI, repo apt oficial cloud-sdk, que nao
 # depende de codename) e Terraform (zip oficial do releases.hashicorp.com, mais
 # previsivel que o apt em Ubuntu noble). Cobrem as skills cloud/gcp e tooling/terraform.
