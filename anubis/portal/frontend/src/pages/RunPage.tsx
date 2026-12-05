@@ -520,6 +520,16 @@ export function RunPage() {
       .finally(() => setResuming(false));
   }, [id, navigate]);
 
+  // Parar o scan: sinaliza o motor (control.json -> interrupt). O loop encerra entre
+  // turnos ou ao sair do standby, finaliza o run (estado final + relatorio) e para o
+  // sandbox. O polling reflete o status novo; nao precisa de estado de loading proprio.
+  const stopScan = useCallback(() => {
+    if (!window.confirm("Encerrar este scan agora? O motor finaliza o run e para o sandbox.")) return;
+    api
+      .interruptScan(id)
+      .catch((err) => setError(err instanceof ApiError ? err.message : "falha ao parar o scan"));
+  }, [id]);
+
   if (error)
     return (
       <div className="px-8 py-8 text-sm text-sev-critical" role="alert">
@@ -571,6 +581,16 @@ export function RunPage() {
             >
               <RotateCw className={`h-4 w-4 ${resuming ? "animate-spin" : ""}`} />
               {resuming ? "Continuando…" : "Continuar engajamento"}
+            </button>
+          )}
+          {isLive && (
+            <button
+              type="button"
+              onClick={stopScan}
+              title="Encerra o scan agora: o motor finaliza o run (estado final + relatorio) e para o sandbox"
+              className="rounded-md border border-sev-critical/50 px-3 py-2 text-sm font-semibold text-sev-critical transition hover:bg-sev-critical/10"
+            >
+              Parar
             </button>
           )}
           <StatusPill status={scan.status} />
