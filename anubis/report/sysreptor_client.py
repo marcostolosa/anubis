@@ -75,6 +75,23 @@ def _finding_data(finding: Finding) -> dict[str, object]:
     return data
 
 
+def _offending_fields(body: object) -> list[str]:
+    """Campos que o SysReptor reclamou num 400 de validacao (DRF).
+
+    O corpo vem como ``{"data": {"cwe": ["Not a valid CWE"], ...}}`` (erros aninhados
+    sob ``data``, porque enviamos ``{"data": {...}}``) ou direto ``{"campo": [...]}}``.
+    Devolve as chaves cujo valor e uma lista de mensagens de erro.
+    """
+    out: list[str] = []
+    if isinstance(body, dict):
+        inner = body.get("data")
+        scope = inner if isinstance(inner, dict) else body
+        for key, val in scope.items():
+            if isinstance(val, list) and val and all(isinstance(x, str) for x in val):
+                out.append(str(key))
+    return out
+
+
 def _template_title(item: dict[str, Any]) -> str:
     """Titulo legivel de um finding template (traducao principal -> data.title).
 
@@ -133,6 +150,50 @@ class SysReptorClient:
         if isinstance(result, list):
             return {"results": result}
         return {"value": result}
+
+    def _raw(self, method: str, path: str, body: object | None = None) -> tuple[int, object]:
+        """Como ``_request``, mas devolve ``(status, corpo)`` sem levantar em 4xx/5xx.
+
+        Usado pelo envio de finding, que precisa inspecionar o 400 de validacao para
+        remover o campo reclamado e retentar.
+        """
+        url = path if path.startswith("http") else f"{self.base}{path}"
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                resp = client.request(method, url, headers=self._headers, json=body)
+        except httpx.HTTPError as exc:
+            raise SysReptorError(f"falha de rede ao falar com o SysReptor: {exc}") from exc
+        try:
+            return resp.status_code, resp.json()
+        except ValueError:
+            return resp.status_code, resp.text
+
+    def _send_finding_data(self, method: str, path: str, data: dict[str, object]) -> None:
+        """Envia ``{"data": data}``; se o SysReptor recusar um CAMPO (400 de validacao),
+        remove so esse campo e retenta - um campo ruim (ex.: um CWE invalido que o
+        modelo inventou) nunca derruba o finding inteiro. Os valores de cwe/cve removidos
+        viram referencia, para a informacao nao se perder.
+        """
+        attempt = dict(data)
+        dropped: list[str] = []
+        for _ in range(8):
+            status, body = self._raw(method, path, {"data": attempt})
+            if status < 400:
+                return
+            bad = [f for f in _offending_fields(body) if f in attempt]
+            if not bad:
+                raise SysReptorError(f"SysReptor respondeu {status}: {str(body)[:300]}")
+            for field in bad:
+                value = attempt.pop(field, None)
+                dropped.append(field)
+                if field in ("cwe", "cve") and value:
+                    refs = attempt.setdefault("references", [])
+                    if isinstance(refs, list):
+                        refs.extend(value if isinstance(value, list) else [str(value)])
+        raise SysReptorError(
+            "SysReptor recusou o finding mesmo apos remover os campos reclamados "
+            f"({', '.join(dict.fromkeys(dropped))})"
+        )
 
     def _collect(self, path: str, *, max_pages: int = 30) -> list[dict[str, Any]]:
         """Junta todos os itens de um endpoint de lista, seguindo a paginacao."""
@@ -249,16 +310,16 @@ class SysReptorClient:
                 )
                 fid = created.get("id")
                 if fid:
-                    self._request(
+                    self._send_finding_data(
                         "PATCH",
                         f"/api/v1/pentestprojects/{project_id}/findings/{fid}/",
-                        {"data": data},
+                        data,
                     )
                     return
             except SysReptorError:
                 pass  # template indisponivel/idioma: cai para o create direto
-        self._request(
+        self._send_finding_data(
             "POST",
             f"/api/v1/pentestprojects/{project_id}/findings/",
-            {"data": data},
+            data,
         )
