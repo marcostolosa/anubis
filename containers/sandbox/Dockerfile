@@ -9,7 +9,7 @@
 # =============================================================================
 # Estagio 1: binarios Go + standalone em /out (descartavel).
 # =============================================================================
-FROM golang:1.25-bookworm AS gobuild
+FROM golang:1.27-bookworm AS gobuild
 
 ENV GOBIN=/out \
     GOFLAGS=-buildvcs=false \
