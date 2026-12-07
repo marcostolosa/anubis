@@ -1,0 +1,62 @@
+name: Sandbox image
+
+# Builda a imagem do sandbox UMA vez aqui e publica no GHCR, para o usuario so
+# BAIXAR no 1o run em vez de buildar ~20 min localmente. Dispara em tag de release,
+# em mudancas na pasta do sandbox, ou manualmente.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: ["master"]
+    paths:
+      - "containers/sandbox/**"
+      - ".github/workflows/sandbox-image.yml"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: sandbox-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A imagem e grande; libera disco do runner (~20-30GB) antes de buildar.
+      - name: Liberar disco do runner
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        with:
+          tool-cache: true
+          large-packages: true
+          docker-images: false
+          swap-storage: true
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Login no GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags da imagem
+        id: img
+        run: echo "ref=ghcr.io/${{ github.repository_owner }}/anubis-sandbox" >> "$GITHUB_OUTPUT"
+
+      - name: Build e push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./containers/sandbox
+          file: ./containers/sandbox/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.img.outputs.ref }}:latest
+            ${{ steps.img.outputs.ref }}:${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
