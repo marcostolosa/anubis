@@ -4,12 +4,7 @@ Todas as mudanças relevantes do 4NUB15 ficam aqui. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [versionamento semântico](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
-
-### Adicionado
-- `SECURITY.md`, `CONTRIBUTING.md`, templates de issue/PR e `dependabot.yml`.
-
-## [0.0.1] - 2026-12-07
+## [0.1.0] - 2026-12-07
 
 Primeira versão pública.
 
@@ -32,6 +27,7 @@ Primeira versão pública.
 - **Imagem do sandbox no GHCR** (`ghcr.io/marcostolosa/anubis-sandbox`), pública, para
   baixar no primeiro run em vez de buildar localmente.
 - **CI:** ruff, mypy, pytest com cobertura, scan do SonarCloud e build do frontend.
+- **Arquivos de projeto:** `SECURITY.md`, `CONTRIBUTING.md`, templates de issue e de PR,
+  e `dependabot.yml`.
 
-[Não lançado]: https://github.com/marcostolosa/anubis/compare/v0.0.1...HEAD
-[0.0.1]: https://github.com/marcostolosa/anubis/releases/tag/v0.0.1
+[0.1.0]: https://github.com/marcostolosa/anubis/releases/tag/v0.1.0

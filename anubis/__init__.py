@@ -6,4 +6,4 @@ prova de vulnerabilidade com PoC e relatórios com evidência vinculada.
 Uso autorizado apenas: todo engajamento exige escopo e RoE (ver anubis.guard).
 """
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"
