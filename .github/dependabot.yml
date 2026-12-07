@@ -1,0 +1,39 @@
+version: 2
+updates:
+  # Dependências Python (pyproject.toml)
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
+
+  # Frontend do Portal
+  - package-ecosystem: "npm"
+    directory: "/anubis/portal/frontend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "frontend"
+
+  # GitHub Actions dos workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "ci"
+
+  # Imagem do sandbox
+  - package-ecosystem: "docker"
+    directory: "/containers/sandbox"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "docker"
