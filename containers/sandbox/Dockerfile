@@ -113,7 +113,7 @@ RUN set -eux; \
 # =============================================================================
 # Estagio 2: imagem final (runtime) - Ubuntu 24.04.
 # =============================================================================
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PIP_BREAK_SYSTEM_PACKAGES=1 \
