@@ -24,7 +24,7 @@ jobs:
   build-push:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # A imagem e grande; libera disco do runner (~20-30GB) antes de buildar.
       - name: Liberar disco do runner
